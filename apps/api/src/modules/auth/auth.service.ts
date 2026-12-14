@@ -7,6 +7,8 @@ import type { AuthUser } from '../../common/types';
 import { hashToken, randomToken } from '../../common/utils/crypto';
 import { MailService } from '../../mail/mail.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NotificationsService, SecurityEvent } from '../notifications/notifications.service';
+import { describeDevice } from '../notifications/spending-signals';
 import { PublicUser, toPublicUser } from '../users/user-view';
 import { ChangePasswordDto, LoginDto, RegisterDto, ResetPasswordDto } from './dto/auth.dto';
 import { PasswordService } from './password.service';
@@ -16,6 +18,9 @@ const TOKEN_TTL: Record<AuthTokenType, number> = {
   EMAIL_VERIFICATION: 48 * 60 * 60 * 1000,
   PASSWORD_RESET: 60 * 60 * 1000,
 };
+
+/** Failed sign-ins within 15 minutes before the account owner is told. */
+const FAILED_LOGIN_ALERT = 5;
 
 export interface AuthResult {
   user: PublicUser;
@@ -31,6 +36,7 @@ export class AuthService {
     private readonly mail: MailService,
     private readonly audit: AuditService,
     private readonly config: AppConfig,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async register(dto: RegisterDto, userAgent: string | undefined, res: Response): Promise<AuthResult> {
@@ -49,7 +55,7 @@ export class AuthService {
         },
         include: { preference: true },
       });
-      await this.audit.log('auth.register', created.id, undefined, undefined, tx);
+      await this.audit.log('auth.register', created.id, undefined, { device: describeDevice(userAgent) }, tx);
       return created;
     });
 
@@ -67,10 +73,13 @@ export class AuthService {
     const valid = await this.passwords.verify(user.passwordHash, dto.password);
     if (!valid) {
       await this.audit.log('auth.login_failed', user.id);
+      await this.warnAboutFailedLogins(user.id);
       throw new UnauthorizedException('Incorrect email or password');
     }
     await this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
-    await this.audit.log('auth.login', user.id);
+    const device = describeDevice(userAgent);
+    if (await this.isNewDevice(user.id, device)) await this.notify(user.id, { kind: 'new_device', userAgent });
+    await this.audit.log('auth.login', user.id, undefined, { device });
     const { csrfToken } = await this.sessions.create(user.id, userAgent, res);
     return { user: toPublicUser(user), csrfToken };
   }
@@ -111,6 +120,7 @@ export class AuthService {
       await tx.session.deleteMany({ where: { userId: record.userId } });
       await this.audit.log('auth.password_reset', record.userId, undefined, undefined, tx);
     });
+    await this.notify(record.userId, { kind: 'password_reset' });
   }
 
   async verifyEmail(token: string): Promise<void> {
@@ -134,6 +144,7 @@ export class AuthService {
     await this.prisma.user.update({ where: { id: user.id }, data: { passwordHash } });
     await this.sessions.destroyAllForUser(user.id, authUser.sessionId);
     await this.audit.log('auth.password_changed', user.id);
+    await this.notify(user.id, { kind: 'password_changed' });
   }
 
   async listSessions(authUser: AuthUser) {
@@ -147,6 +158,35 @@ export class AuthService {
 
   async revokeSession(authUser: AuthUser, sessionId: string): Promise<void> {
     await this.prisma.session.deleteMany({ where: { id: sessionId, userId: authUser.id } });
+  }
+
+  /**
+   * A sign-in from a browser and system not seen on this account before. Accounts with no device
+   * history yet (created before devices were recorded) start a baseline instead of alerting.
+   */
+  private async isNewDevice(userId: string, device: string): Promise<boolean> {
+    const rows = await this.prisma.auditLog.findMany({
+      where: { userId, action: { in: ['auth.login', 'auth.register'] } },
+      select: { metadata: true },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+    const seen = new Set(
+      rows.map((r) => (r.metadata && typeof r.metadata === 'object' && !Array.isArray(r.metadata) ? r.metadata.device : undefined)).filter((d): d is string => typeof d === 'string'),
+    );
+    return seen.size > 0 && !seen.has(device);
+  }
+
+  private async warnAboutFailedLogins(userId: string): Promise<void> {
+    const attempts = await this.prisma.auditLog.count({
+      where: { userId, action: 'auth.login_failed', createdAt: { gte: new Date(Date.now() - 15 * 60_000) } },
+    });
+    if (attempts >= FAILED_LOGIN_ALERT) await this.notify(userId, { kind: 'failed_logins', attempts });
+  }
+
+  /** Security notices are best-effort: they must never block signing in or changing a password. */
+  private async notify(userId: string, event: SecurityEvent): Promise<void> {
+    await this.notifications.securityEvent(userId, event).catch(() => undefined);
   }
 
   private async sendVerificationEmail(userId: string, email: string, name: string): Promise<void> {

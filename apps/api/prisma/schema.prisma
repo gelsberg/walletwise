@@ -207,7 +207,31 @@ enum NotificationType {
   RECURRING_DUE
   MONTH_END_REVIEW
   MISSING_BUDGET
+  UNUSUAL_SPENDING
+  SECURITY
   SYSTEM
+}
+
+enum NetWorthKind {
+  ASSET
+  LIABILITY
+}
+
+/// Asset categories first, then liabilities. The server checks a category matches its kind.
+enum NetWorthCategory {
+  CASH
+  INVESTMENTS
+  RETIREMENT
+  PROPERTY
+  VEHICLE
+  GOLD
+  OTHER_ASSET
+  HOME_LOAN
+  VEHICLE_LOAN
+  PERSONAL_LOAN
+  EDUCATION_LOAN
+  CREDIT_CARD
+  OTHER_LIABILITY
 }
 
 enum NotificationSeverity {
@@ -270,6 +294,8 @@ model User {
   auditLogs               AuditLog[]
   feedback                Feedback[]
   idempotencyRecords      IdempotencyRecord[]
+  netWorthItems           NetWorthItem[]
+  netWorthSnapshots       NetWorthSnapshot[]
 }
 
 model Session {
@@ -354,7 +380,13 @@ model UserPreference {
   notifyRecurringDue     Boolean   @default(true)
   notifyMonthEndReview   Boolean   @default(true)
   notifyMissingBudget    Boolean   @default(true)
+  /// An expense far larger than usual for its category, or one that looks entered twice.
+  notifyUnusualSpending  Boolean   @default(true)
   emailNotifications     Boolean   @default(false)
+  /// Dashboard card ids in the user's order (unknown ids are ignored; missing ones keep their default place).
+  dashboardOrder         String[]  @default([])
+  /// Dashboard card ids the user has hidden.
+  dashboardHidden        String[]  @default([])
   createdAt              DateTime  @default(now())
   updatedAt              DateTime  @updatedAt
 
@@ -649,6 +681,46 @@ model InvestmentContribution {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, year, month, deletedAt])
+}
+
+// ─────────────────────────────── Net worth ───────────────────────────────
+
+/// Something the user owns or owes, valued by the user. Walletwise never connects to banks,
+/// so every value is the user's own estimate as of `valuedOn`.
+model NetWorthItem {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @db.Uuid
+  kind      NetWorthKind
+  category  NetWorthCategory
+  name      String
+  value     Decimal          @db.Decimal(14, 2)
+  currency  String           @default("INR") @db.Char(3)
+  valuedOn  DateTime         @db.Date
+  note      String?
+  deletedAt DateTime?
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, deletedAt])
+}
+
+/// Totals at the end of each month (the latest values that month), kept so change over time
+/// survives later edits. The current month is rewritten whenever an item changes.
+model NetWorthSnapshot {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  year        Int
+  month       Int
+  assets      Decimal  @db.Decimal(16, 2)
+  liabilities Decimal  @db.Decimal(16, 2)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, year, month])
 }
 
 // ─────────────────────────────── Notifications ───────────────────────────────

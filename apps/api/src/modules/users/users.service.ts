@@ -5,6 +5,7 @@ import type { AuthUser } from '../../common/types';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PasswordService } from '../auth/password.service';
 import { SessionService } from '../auth/session.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { toPublicUser } from './user-view';
 
 @Injectable()
@@ -14,6 +15,7 @@ export class UsersService {
     private readonly passwords: PasswordService,
     private readonly sessions: SessionService,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async getMe(userId: string) {
@@ -33,7 +35,7 @@ export class UsersService {
 
   /** Complete machine-readable export of everything stored about the user (data portability). */
   async exportData(userId: string) {
-    const [user, salaryRecords, commitments, categories, budgetPlans, transactions, recurring, goals, investments, notifications, conversations, feedback] =
+    const [user, salaryRecords, commitments, categories, budgetPlans, transactions, recurring, goals, investments, netWorthItems, netWorthSnapshots, notifications, conversations, feedback] =
       await Promise.all([
         this.prisma.user.findUniqueOrThrow({
           where: { id: userId },
@@ -60,11 +62,14 @@ export class UsersService {
         this.prisma.recurringTransaction.findMany({ where: { userId } }),
         this.prisma.savingsGoal.findMany({ where: { userId }, include: { contributions: true } }),
         this.prisma.investmentContribution.findMany({ where: { userId }, orderBy: { date: 'asc' } }),
+        this.prisma.netWorthItem.findMany({ where: { userId }, orderBy: { createdAt: 'asc' } }),
+        this.prisma.netWorthSnapshot.findMany({ where: { userId }, orderBy: [{ year: 'asc' }, { month: 'asc' }] }),
         this.prisma.notification.findMany({ where: { userId } }),
         this.prisma.assistantConversation.findMany({ where: { userId }, include: { messages: true } }),
         this.prisma.feedback.findMany({ where: { userId }, orderBy: { createdAt: 'asc' } }),
       ]);
     await this.audit.log('user.data_exported', userId);
+    await this.notifications.securityEvent(userId, { kind: 'data_exported' }).catch(() => undefined);
     return {
       exportedAt: new Date().toISOString(),
       format: 'walletwise-export-v1',
@@ -77,6 +82,8 @@ export class UsersService {
       recurringTransactions: recurring,
       savingsGoals: goals,
       investmentContributions: investments,
+      netWorthItems,
+      netWorthSnapshots,
       notifications,
       assistantConversations: conversations,
       feedback,

@@ -278,7 +278,9 @@ function NotificationSettings() {
         <ToggleRow label="Recurring expense reminders" description="When a recurring payment is due." checked={p.notifyRecurringDue} onChange={t('notifyRecurringDue')} />
         <ToggleRow label="Month-end review" description="A nudge to review the month and plan the next." checked={p.notifyMonthEndReview} onChange={t('notifyMonthEndReview')} />
         <ToggleRow label="Missing budget reminders" description="If the month has no salary or approved budget." checked={p.notifyMissingBudget} onChange={t('notifyMissingBudget')} />
+        <ToggleRow label="Unusual spending" description="An expense far bigger than usual for its category, or one that looks added twice." checked={p.notifyUnusualSpending} onChange={t('notifyUnusualSpending')} />
         <ToggleRow label="Email important alerts" description="Warnings and overspending by email (when email is configured)." checked={p.emailNotifications} onChange={t('emailNotifications')} />
+        <p className="pt-3 text-xs text-muted-foreground">Security notices (a sign-in from a new device, a password change, repeated failed sign-ins) are always on, so you know if someone else is using your account.</p>
       </CardContent>
     </Card>
   );

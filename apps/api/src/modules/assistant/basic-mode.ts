@@ -184,6 +184,20 @@ export async function answerInBasicMode(message: string, tools: AssistantToolsSe
     };
   }
 
+  // Net worth
+  if (/\b(net ?worth|assets?|liabilit|what i own|what i owe|debts?|loans? left)\b/.test(text)) {
+    const r = await run('get_net_worth');
+    if (!r.available) return { content: String(r.message), toolsUsed: used };
+    const change = r.changeSinceLastMonth as ToolResult | null;
+    return {
+      content:
+        `Your net worth is ${r.netWorth}: ${r.calculation}.` +
+        (change ? ` That's ${String(change.amount).startsWith('-') ? 'down' : 'up'} ${String(change.amount).replace('-', '')} since ${change.since}.` : '') +
+        `\n_These are your own estimates from the Net worth page, not figures checked with a bank._`,
+      toolsUsed: used,
+    };
+  }
+
   // Income
   if (/\b(income|salary|earn)\b/.test(text)) {
     const r = await run('get_monthly_income');

@@ -15,6 +15,7 @@ import {
   YearMonth,
 } from '../../common/utils/period';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NetWorthService } from '../net-worth/net-worth.service';
 import { PortfolioService } from '../portfolio/portfolio.service';
 import { SavingsGoalsService } from '../savings-goals/savings-goals.service';
 import { PeriodQuery } from './analytics.dto';
@@ -26,6 +27,7 @@ export class AnalyticsService {
     private readonly prisma: PrismaService,
     private readonly portfolio: PortfolioService,
     private readonly goals: SavingsGoalsService,
+    private readonly netWorth: NetWorthService,
   ) {}
 
   async resolve(userId: string, q: PeriodQuery): Promise<{ from: YearMonth; to: YearMonth; today: Date }> {
@@ -163,10 +165,13 @@ export class AnalyticsService {
 
   /** Everything the dashboard needs in one round trip. */
   async dashboard(userId: string, year?: number, month?: number) {
-    const pref = await this.prisma.userPreference.findUnique({ where: { userId }, select: { timezone: true, currency: true } });
+    const pref = await this.prisma.userPreference.findUnique({
+      where: { userId },
+      select: { timezone: true, currency: true, dashboardOrder: true, dashboardHidden: true },
+    });
     const today = todayInZone(pref?.timezone);
     const ym = year && month ? { year, month } : yearMonthOf(today);
-    const [snapshot, trend, goals, recent, categories, counts, guidance] = await Promise.all([
+    const [snapshot, trend, goals, recent, categories, counts, guidance, netWorth] = await Promise.all([
       this.portfolio.monthSnapshot(userId, ym.year, ym.month),
       this.portfolio.monthlySeries(userId, addMonths(ym, -5), ym),
       this.goals.list(userId, 'ACTIVE'),
@@ -183,6 +188,7 @@ export class AnalyticsService {
         this.prisma.budgetPlan.count({ where: { userId } }),
       ]),
       this.guidance(userId, ym, today, pref?.currency ?? 'INR'),
+      this.netWorth.summary(userId),
     ]);
     const [salaryCount, transactionCount, budgetCount] = counts;
     const { insightInput, ...extras } = guidance;
@@ -194,6 +200,8 @@ export class AnalyticsService {
       categories: categories.items.filter((c) => Number(c.actual) > 0),
       goals: goals.items.slice(0, 4),
       goalTotals: goals.totals,
+      netWorth,
+      layout: { order: pref?.dashboardOrder ?? [], hidden: pref?.dashboardHidden ?? [] },
       ...extras,
       insights: buildInsights(
         {

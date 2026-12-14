@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, CheckCheck, CircleAlert, Info, Settings2, Trash2, TriangleAlert } from 'lucide-react';
+import { Bell, CheckCheck, CircleAlert, Info, Settings2, ShieldAlert, Trash2, TriangleAlert } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { EmptyState, ErrorState, PageHeader } from '@/components/common';
@@ -26,7 +26,7 @@ export function NotificationsPage() {
     <div>
       <PageHeader
         title="Notifications"
-        description="Budget alerts and reminders."
+        description="Budget alerts, reminders and security notices."
         actions={
           <>
             <Button variant="outline" asChild><Link to="/settings?tab=notifications"><Settings2 /> Configure</Link></Button>
@@ -44,10 +44,11 @@ export function NotificationsPage() {
         <Card>
           <ul className="divide-y">
             {list.data.items.map((n) => {
-              const Icon = ICON[n.severity];
+              // Security notices get a shield so they stand out from budget alerts.
+              const Icon = n.type === 'SECURITY' ? ShieldAlert : ICON[n.severity];
               return (
                 <li key={n.id} className={cn('flex gap-3 px-4 py-3.5', !n.readAt && 'bg-accent/30')}>
-                  <span className={cn('mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full', TONE[n.severity])}><Icon className="size-4" /></span>
+                  <span className={cn('mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full', TONE[n.severity])}><Icon className="size-4" aria-label={n.type === 'SECURITY' ? 'Security' : undefined} /></span>
                   <button
                     className="min-w-0 flex-1 text-left"
                     onClick={() => {

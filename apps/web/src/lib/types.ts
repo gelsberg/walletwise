@@ -77,7 +77,10 @@ export interface Preferences {
   notifyRecurringDue: boolean;
   notifyMonthEndReview: boolean;
   notifyMissingBudget: boolean;
+  notifyUnusualSpending: boolean;
   emailNotifications: boolean;
+  dashboardOrder: string[];
+  dashboardHidden: string[];
 }
 
 export interface IncomeSource {
@@ -426,6 +429,10 @@ export interface Dashboard {
   insights: { id: string; tone: 'good' | 'warning' | 'info'; text: string; link?: string }[];
   /** Recurring payments and fixed commitments due in the next 14 days (current month only). */
   upcoming: { id: string; name: string; amount: number; amountText: string; dueDate: string; source: 'recurring' | 'commitment' }[];
+  /** Net worth from the user's own estimates (Phase 4; optional so an older API still renders). */
+  netWorth?: NetWorthSummary;
+  /** The user's saved card order and hidden cards. */
+  layout?: { order: string[]; hidden: string[] };
   /** A look back at the previous month, during the first week of a month. */
   lastMonth: null | {
     label: string;
@@ -549,4 +556,60 @@ export interface YearlyReport {
   categories: CategoryBreakdownItem[];
   goals: MonthlyReport['goals'];
   insights: string[];
+}
+
+export type NetWorthKind = 'ASSET' | 'LIABILITY';
+export type NetWorthCategory =
+  | 'CASH'
+  | 'INVESTMENTS'
+  | 'RETIREMENT'
+  | 'PROPERTY'
+  | 'VEHICLE'
+  | 'GOLD'
+  | 'OTHER_ASSET'
+  | 'HOME_LOAN'
+  | 'VEHICLE_LOAN'
+  | 'PERSONAL_LOAN'
+  | 'EDUCATION_LOAN'
+  | 'CREDIT_CARD'
+  | 'OTHER_LIABILITY';
+
+export interface NetWorthItem {
+  id: string;
+  kind: NetWorthKind;
+  category: NetWorthCategory;
+  name: string;
+  value: Money;
+  currency: string;
+  valuedOn: string;
+  /** Value not updated for more than 90 days. */
+  stale: boolean;
+  note: string | null;
+}
+
+export interface NetWorthTotals {
+  assets: Money;
+  liabilities: Money;
+  netWorth: Money;
+}
+
+export interface NetWorthChange {
+  amount: number;
+  since: string;
+}
+
+export interface NetWorthOverview {
+  currency: string;
+  totals: NetWorthTotals;
+  change: NetWorthChange | null;
+  history: { year: number; month: number; label: string; assets: number; liabilities: number; netWorth: number }[];
+  items: NetWorthItem[];
+  /** Starting points from the user's records. */
+  fromRecords: null | { goalSavings: Money | null; investmentContributions: Money | null; loans: { name: string; monthlyPayment: Money }[] };
+}
+
+export interface NetWorthSummary extends NetWorthTotals {
+  hasItems: boolean;
+  change: NetWorthChange | null;
+  staleCount: number;
 }

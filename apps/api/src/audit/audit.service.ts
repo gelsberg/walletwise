@@ -33,6 +33,9 @@ export type AuditAction =
   | 'goal.completed'
   | 'goal.deleted'
   | 'investment.deleted'
+  | 'net_worth.item_created'
+  | 'net_worth.item_updated'
+  | 'net_worth.item_deleted'
   | 'feedback.submitted';
 
 /**

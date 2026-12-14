@@ -158,6 +158,9 @@ export class TransactionsService {
       });
     });
     this.afterChange(userId, year, month);
+    this.notifications.evaluateNewExpense(userId, created.id).catch((error: Error) => {
+      this.logger.warn(`Unusual-spending check failed: ${error.message}`);
+    });
     return this.toView(created);
   }
 

@@ -1,4 +1,5 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { QuickAddProvider } from '@/components/layout/quick-add';
 import { DashboardPage } from '@/features/dashboard/dashboard-page';
@@ -85,5 +86,38 @@ describe('DashboardPage', () => {
     expect(screen.getByText('Netflix')).toBeInTheDocument();
     expect(screen.getByText('November 2026 in review')).toBeInTheDocument();
     expect(screen.getByText('₹2,000 over plan')).toBeInTheDocument();
+  });
+
+  it('hides cards the user turned off and shows net worth as an estimate', async () => {
+    mockApi(
+      routes({
+        layout: { order: [], hidden: ['goals'] },
+        netWorth: { hasItems: true, assets: '200000.00', liabilities: '50000.00', netWorth: '150000.00', change: { amount: 10000, since: 'November 2026' }, staleCount: 1 },
+      }),
+    );
+    renderWithProviders(<QuickAddProvider><DashboardPage /></QuickAddProvider>);
+    expect(await screen.findByText('Net worth')).toBeInTheDocument();
+    expect(screen.getByText('₹1,50,000')).toBeInTheDocument();
+    expect(screen.getByText('From values you entered · an estimate')).toBeInTheDocument();
+    expect(screen.getByText(/since November 2026/)).toHaveTextContent('Up ₹10,000 since November 2026');
+    expect(screen.getByText(/1 value is over 3 months old/)).toBeInTheDocument();
+    expect(screen.queryByText('Savings goals')).not.toBeInTheDocument();
+  });
+
+  it('saves a new card order and hidden cards from the customise dialog', async () => {
+    const user = userEvent.setup();
+    const { calls } = mockApi({ ...routes({ layout: { order: [], hidden: [] } }), 'PATCH /preferences': {} });
+    renderWithProviders(<QuickAddProvider><DashboardPage /></QuickAddProvider>);
+    await user.click(await screen.findByRole('button', { name: 'Customise dashboard' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Move Recent expenses up' }));
+    await user.click(within(dialog).getByRole('switch', { name: 'Income vs spending' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true));
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({
+      dashboardOrder: ['insights', 'upcoming', 'categories', 'goals', 'cashflow', 'recent', 'netWorth'],
+      dashboardHidden: ['cashflow'],
+    });
+    await waitFor(() => expect(screen.queryByText('Income vs spending')).not.toBeInTheDocument());
   });
 });

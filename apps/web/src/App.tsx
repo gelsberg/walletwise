@@ -26,6 +26,7 @@ const CommitmentsPage = lazy(() => import('@/features/commitments/commitments-pa
 const GoalsPage = lazy(() => import('@/features/goals/goals-page'), 'GoalsPage');
 const GoalDetailPage = lazy(() => import('@/features/goals/goal-detail-page'), 'GoalDetailPage');
 const InvestmentsPage = lazy(() => import('@/features/investments/investments-page'), 'InvestmentsPage');
+const NetWorthPage = lazy(() => import('@/features/net-worth/net-worth-page'), 'NetWorthPage');
 const AssistantPage = lazy(() => import('@/features/assistant/assistant-page'), 'AssistantPage');
 const AssistantHistoryPage = lazy(() => import('@/features/assistant/assistant-history-page'), 'AssistantHistoryPage');
 const SimulatorPage = lazy(() => import('@/features/simulator/simulator-page'), 'SimulatorPage');
@@ -127,6 +128,7 @@ const router = createBrowserRouter([
               { path: 'goals', element: <Suspended><GoalsPage /></Suspended> },
               { path: 'goals/:id', element: <Suspended><GoalDetailPage /></Suspended> },
               { path: 'investments', element: <Suspended><InvestmentsPage /></Suspended> },
+              { path: 'net-worth', element: <Suspended><NetWorthPage /></Suspended> },
               { path: 'assistant', element: <Suspended><AssistantPage /></Suspended> },
               { path: 'assistant/history', element: <Suspended><AssistantHistoryPage /></Suspended> },
               { path: 'assistant/:id', element: <Suspended><AssistantPage /></Suspended> },

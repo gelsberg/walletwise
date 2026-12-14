@@ -60,6 +60,9 @@ export class UpdateProfileDto {
   @IsOptional() @IsEnum(TransportMode) transportMode?: TransportMode | null;
 }
 
+/** Cards the dashboard can show, in their default order. The month summary always shows first. */
+export const DASHBOARD_WIDGETS = ['insights', 'upcoming', 'categories', 'goals', 'cashflow', 'netWorth', 'recent'] as const;
+
 export class UpdatePreferencesDto {
   @IsOptional() @IsIn(SUPPORTED_CURRENCIES) currency?: string;
   @IsOptional() @IsEnum(YearBasis) yearBasis?: YearBasis;
@@ -75,7 +78,12 @@ export class UpdatePreferencesDto {
   @IsOptional() @IsBoolean() notifyRecurringDue?: boolean;
   @IsOptional() @IsBoolean() notifyMonthEndReview?: boolean;
   @IsOptional() @IsBoolean() notifyMissingBudget?: boolean;
+  @IsOptional() @IsBoolean() notifyUnusualSpending?: boolean;
   @IsOptional() @IsBoolean() emailNotifications?: boolean;
+  /** Dashboard cards in the user's order. Only known card ids are accepted. */
+  @IsOptional() @IsArray() @ArrayMaxSize(DASHBOARD_WIDGETS.length) @IsIn(DASHBOARD_WIDGETS, { each: true }) dashboardOrder?: string[];
+  /** Dashboard cards the user has hidden. */
+  @IsOptional() @IsArray() @ArrayMaxSize(DASHBOARD_WIDGETS.length) @IsIn(DASHBOARD_WIDGETS, { each: true }) dashboardHidden?: string[];
 }
 
 /** Everything gathered by the onboarding wizard; every section except name is optional. */

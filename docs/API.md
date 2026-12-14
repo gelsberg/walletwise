@@ -95,7 +95,7 @@ Data: Countries States Cities Database (ODbL-1.0), shipped in `@countrystatecity
 |---|---|---|
 | GET | `/portfolio/:year/:month` | Income, budget status, totals (planned/actual expenses, savings, investments, remaining, left in account), category rows, savings rows, health |
 | GET | `/portfolio/:year?basis=` | Month-by-month for calendar or Indian FY |
-| GET | `/analytics/dashboard?year=&month=` | Snapshot + 6-month trend + categories + goals + recent expenses, plus `insights[]` (`{ id, tone: good\|warning\|info, text, link? }`, from `dashboard-insights.ts`; this month so far vs last month up to the same day, changes under ₹500 or 20% left out), `upcoming[]` (recurring payments and fixed monthly commitments with a due day, next 14 days, current month only) and `lastMonth` (a review of the previous month, first 7 days of a month only) |
+| GET | `/analytics/dashboard?year=&month=` | Snapshot + 6-month trend + categories + goals + recent expenses, plus `insights[]` (`{ id, tone: good\|warning\|info, text, link? }`, from `dashboard-insights.ts`; this month so far vs last month up to the same day, changes under ₹500 or 20% left out), `upcoming[]` (recurring payments and fixed monthly commitments with a due day, next 14 days, current month only) `lastMonth` (a review of the previous month, first 7 days of a month only), `netWorth` (`{ hasItems, assets, liabilities, netWorth, change, staleCount }`) and `layout` (`{ order, hidden }`, the user's saved card order and hidden cards) |
 | GET | `/analytics/monthly?period=` | Totals + comparison with previous equal period |
 | GET | `/analytics/categories?period=` | Spending by category |
 | GET | `/analytics/trends?period=` | Monthly series |
@@ -128,6 +128,9 @@ Data: Countries States Cities Database (ODbL-1.0), shipped in `@countrystatecity
 | DELETE | `/goals/:id/contributions/:contributionId` | |
 | GET | `/investments?year=&month=` | `{ items, total, byInstrument }` |
 | POST/PATCH/DELETE | `/investments[/:id]` | `{ instrument, name, amount, date, note? }` |
+| GET | `/net-worth` | `{ currency, totals: { assets, liabilities, netWorth }, change: { amount, since } \| null, history[] (12 months, months without changes carry the last total), items[] (with `stale` after 90 days), fromRecords: { goalSavings, investmentContributions, loans[] } }` |
+| POST | `/net-worth/items` | `{ kind: ASSET\|LIABILITY, category, name, value (≥ 0), valuedOn?, note? }`; category must match kind; idempotent; max 100 items |
+| PATCH/DELETE | `/net-worth/items/:id` | `{ category?, name?, value?, valuedOn?, note? }`; a new value without a date counts as today's. Each change rewrites this month's snapshot |
 
 ## Simulator (read-only)
 | Method | Path | Body |

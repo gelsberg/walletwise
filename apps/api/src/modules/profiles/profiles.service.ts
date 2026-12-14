@@ -48,6 +48,8 @@ export class ProfilesService {
       data.budgetAlertLevels = [...new Set(dto.budgetAlertLevels)].sort((a, b) => a - b);
       data.budgetThresholdPercent = data.budgetAlertLevels[0];
     }
+    if (dto.dashboardOrder) data.dashboardOrder = [...new Set(dto.dashboardOrder)];
+    if (dto.dashboardHidden) data.dashboardHidden = [...new Set(dto.dashboardHidden)];
     return this.prisma.userPreference.upsert({ where: { userId }, create: { userId, ...data }, update: data });
   }
 

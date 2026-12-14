@@ -116,11 +116,11 @@ export function PrivacyPage() {
         <>
           <ul>
             <li><strong>Account details:</strong> your name, email address and password. The password is stored only as an Argon2id hash, so nobody (including us) can read it.</li>
-            <li><strong>Money records you enter:</strong> salary and other income, budgets, expenses (amount, date, category, payment method and any description you type), recurring commitments, savings goals and investment contributions, including rows from CSV files you import.</li>
+            <li><strong>Money records you enter:</strong> salary and other income, budgets, expenses (amount, date, category, payment method and any description you type), recurring commitments, savings goals, investment contributions, and the assets and debts you add for your net worth (your own estimates), including rows from CSV files you import.</li>
             <li><strong>Profile and preferences:</strong> details you give during setup, such as date of birth, country, state, city, phone number and living situation (all optional except your name), plus currency, time zone, and your notification and AI settings. We use your date of birth only to work out your age group and to remind under-18s to plan with a parent or guardian.</li>
             <li><strong>Assistant conversations:</strong> the questions you ask Walletwise AI and its answers, but only while <em>Save chat history</em> is on.</li>
             <li><strong>Feedback</strong> you choose to send us.</li>
-            <li><strong>Sign-in sessions:</strong> a record of each signed-in device with its browser name (user agent), so you can see and sign out devices in Settings › Security.</li>
+            <li><strong>Sign-in sessions:</strong> a record of each signed-in device with its browser name (user agent), so you can see and sign out devices in Settings › Security. We also keep a short description of the browser and system used at each sign-in (for example “Chrome on macOS”) to warn you about sign-ins from a new device.</li>
             <li><strong>Activity log:</strong> important account events, such as sign-ins, password changes, budget approvals, data exports and account deletion, kept to protect your account.</li>
           </ul>
           <p>

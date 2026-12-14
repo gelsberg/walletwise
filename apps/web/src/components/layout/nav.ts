@@ -9,6 +9,7 @@ import {
   type LucideIcon,
   Receipt,
   Repeat,
+  Scale,
   Settings,
   Target,
   TrendingUp,
@@ -38,6 +39,7 @@ export const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
       { to: '/commitments', label: 'Commitments', icon: Repeat },
       { to: '/goals', label: 'Savings goals', icon: Target },
       { to: '/investments', label: 'Investments', icon: TrendingUp },
+      { to: '/net-worth', label: 'Net worth', icon: Scale },
     ],
   },
   {

@@ -4,6 +4,7 @@ import { addMonths, formatDateOnly, monthLabel, todayInZone, yearMonthOf, YearMo
 import { PrismaService } from '../../prisma/prisma.service';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { BudgetService } from '../budget/budget.service';
+import { NetWorthService } from '../net-worth/net-worth.service';
 import { PortfolioService } from '../portfolio/portfolio.service';
 import { SalaryService } from '../salary/salary.service';
 import { SavingsGoalsService } from '../savings-goals/savings-goals.service';
@@ -124,6 +125,12 @@ export const TOOL_DEFINITIONS: ToolDef[] = [
     },
   },
   {
+    name: 'get_net_worth',
+    description:
+      "The user's net worth from assets and liabilities they entered themselves: totals, each item, change since last month. Values are the user's own estimates, not verified with any bank.",
+    parameters: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
     name: 'get_spending_insights',
     description: 'Unusual spending patterns this month compared with the average of the previous 3 months, and the largest expenses.',
     parameters: { type: 'object', properties: {}, additionalProperties: false },
@@ -142,6 +149,7 @@ export class AssistantToolsService {
     private readonly goals: SavingsGoalsService,
     private readonly simulator: SimulatorService,
     private readonly analytics: AnalyticsService,
+    private readonly netWorth: NetWorthService,
   ) {}
 
   async context(userId: string): Promise<ToolContext & { aiEnabled: boolean; storeConversations: boolean }> {
@@ -182,12 +190,35 @@ export class AssistantToolsService {
         return this.compare(ctx, args);
       case 'get_spending_insights':
         return this.insights(ctx);
+      case 'get_net_worth':
+        return this.netWorthOverview(ctx);
       default:
         return { error: 'Unsupported tool' };
     }
   }
 
   // ───────────────────────── tools ─────────────────────────
+
+  async netWorthOverview(ctx: ToolContext) {
+    const o = await this.netWorth.overview(ctx.userId);
+    if (!o.items.length) return { available: false, message: 'No assets or liabilities have been added yet. They can be added on the Net worth page.' };
+    return {
+      available: true,
+      figuresAre: "the user's own estimates, not verified with any bank",
+      netWorth: fmt(ctx, o.totals.netWorth),
+      assets: fmt(ctx, o.totals.assets),
+      liabilities: fmt(ctx, o.totals.liabilities),
+      calculation: `${fmt(ctx, o.totals.assets)} owned − ${fmt(ctx, o.totals.liabilities)} owed = ${fmt(ctx, o.totals.netWorth)}`,
+      changeSinceLastMonth: o.change ? { amount: fmt(ctx, o.change.amount), since: o.change.since } : null,
+      items: o.items.map((i) => ({
+        name: ctx.includeDescriptions ? i.name : i.category.toLowerCase().replace(/_/g, ' '),
+        type: i.kind === 'ASSET' ? 'owned' : 'owed',
+        value: fmt(ctx, i.value),
+        valuedOn: i.valuedOn,
+        outOfDate: i.stale,
+      })),
+    };
+  }
 
   async monthlyIncome(ctx: ToolContext, ym: YearMonth) {
     const income = await this.salary.getMonthlyIncome(ctx.userId, ym.year, ym.month);

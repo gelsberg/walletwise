@@ -16,6 +16,6 @@ export function createQueryClient() {
 
 /** Financial data is interlinked: refresh every derived view after a write. */
 export function invalidateFinance(client: QueryClient) {
-  const keys = ['transactions', 'dashboard', 'portfolio', 'analytics', 'notifications', 'budgets', 'goals', 'investments', 'salary', 'commitments', 'reports', 'recurring', 'onboarding'];
+  const keys = ['transactions', 'dashboard', 'portfolio', 'analytics', 'notifications', 'budgets', 'goals', 'investments', 'salary', 'commitments', 'reports', 'recurring', 'onboarding', 'net-worth'];
   return Promise.all(keys.map((k) => client.invalidateQueries({ queryKey: [k] })));
 }

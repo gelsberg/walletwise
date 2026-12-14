@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, CalendarDays, Landmark, Plus, Receipt, Sparkles, Target, Wallet } from 'lucide-react';
+import { ArrowRight, CalendarDays, Landmark, Plus, Receipt, SlidersHorizontal, Sparkles, Target, Wallet } from 'lucide-react';
 import * as React from 'react';
 import { Link } from 'react-router';
 import { CategoryIcon } from '@/components/category-icon';
@@ -16,7 +16,9 @@ import { api } from '@/lib/api';
 import { formatDate, formatMoney } from '@/lib/format';
 import type { CategoryRow, Dashboard, MonthSeriesRow } from '@/lib/types';
 import { cn } from '@/lib/utils';
-import { InsightsCard, LastMonthCard, UpcomingCard } from './dashboard-guidance';
+import { CustomiseDashboardDialog } from './customise-dashboard';
+import { InsightsCard, LastMonthCard, NetWorthCard, UpcomingCard } from './dashboard-guidance';
+import { layoutRows, resolveOrder, type WidgetId } from './dashboard-layout';
 
 function greeting() {
   const h = Number(new Intl.DateTimeFormat('en-IN', { hour: 'numeric', hour12: false, timeZone: 'Asia/Kolkata' }).format(new Date()));
@@ -32,6 +34,7 @@ export function DashboardPage() {
   const { user } = useAuth();
   const [month, setMonth] = useMonthParam();
   const { openQuickAdd } = useQuickAdd();
+  const [customising, setCustomising] = React.useState(false);
   const dashboard = useQuery({
     queryKey: ['dashboard', month.year, month.month],
     queryFn: () => api<Dashboard>('/analytics/dashboard', { query: month }),
@@ -45,6 +48,11 @@ export function DashboardPage() {
         actions={
           <>
             <MonthPicker value={month} onChange={setMonth} />
+            {dashboard.data && !dashboard.data.isNewUser && (
+              <Button variant="outline" size="icon" aria-label="Customise dashboard" title="Customise dashboard" onClick={() => setCustomising(true)}>
+                <SlidersHorizontal />
+              </Button>
+            )}
             <Button onClick={openQuickAdd}>
               <Plus strokeWidth={2.25} /> Add expense
             </Button>
@@ -61,9 +69,12 @@ export function DashboardPage() {
       ) : (
         <DashboardContent data={dashboard.data} />
       )}
+      {dashboard.data && <CustomiseDashboardDialog open={customising} onOpenChange={setCustomising} layout={dashboard.data.layout ?? EMPTY_LAYOUT} />}
     </div>
   );
 }
+
+const EMPTY_LAYOUT = { order: [], hidden: [] };
 
 function DashboardSkeleton() {
   return (
@@ -121,26 +132,40 @@ function DashboardContent({ data }: { data: Dashboard }) {
   // Tolerate an older API without these fields (e.g. mid-deploy).
   const insights = data.insights ?? [];
   const upcoming = data.upcoming ?? [];
+  const layout = data.layout ?? EMPTY_LAYOUT;
+  const cards: Record<WidgetId, React.ReactNode> = {
+    insights: insights.length > 0 ? <InsightsCard insights={insights} /> : null,
+    upcoming: upcoming.length > 0 ? <UpcomingCard upcoming={upcoming} currency={s.currency} /> : null,
+    categories: <CategorySpendCard snapshot={s} hasBudget={hasBudget} />,
+    goals: <GoalsCard goals={data.goals} />,
+    cashflow: <CashflowCard trend={data.trend} />,
+    netWorth: data.netWorth !== undefined ? <NetWorthCard summary={data.netWorth} /> : null,
+    recent: <RecentExpensesCard items={data.recentTransactions} />,
+  };
+  const hidden = new Set(layout.hidden);
+  // Cards with nothing to say this month (no insights, nothing due) step aside so the rest close up.
+  const visible = resolveOrder(layout.order).filter((id) => !hidden.has(id) && cards[id] !== null);
   return (
     <div className="grid gap-5">
       <SetupPrompt snapshot={s} hasBudget={hasBudget} />
       {data.lastMonth && <LastMonthCard review={data.lastMonth} currency={s.currency} />}
       <MonthSummary snapshot={s} hasBudget={hasBudget} />
-      {(insights.length > 0 || upcoming.length > 0) && (
-        <div className={cn('grid gap-5', insights.length > 0 && upcoming.length > 0 && 'lg:grid-cols-[1.25fr_1fr]')}>
-          <InsightsCard insights={insights} />
-          <UpcomingCard upcoming={upcoming} currency={s.currency} />
-        </div>
+      {layoutRows(visible).map((row) =>
+        row.kind === 'full' ? (
+          <React.Fragment key={row.id}>{cards[row.id]}</React.Fragment>
+        ) : row.kind === 'pair' ? (
+          <div key={row.ids.join('+')} className="grid gap-5 lg:grid-cols-2">
+            {cards[row.ids[0]]}
+            {cards[row.ids[1]]}
+          </div>
+        ) : (
+          // A tall card on the left; the cards beside it stack so neither column leaves a gap.
+          <div key={row.id} className="grid gap-5 lg:grid-cols-[1.25fr_1fr]">
+            {cards[row.id]}
+            <div className="grid gap-5">{row.side.map((id) => <React.Fragment key={id}>{cards[id]}</React.Fragment>)}</div>
+          </div>
+        ),
       )}
-      {/* Category list on the left; goals and the 6-month chart stack on the right so neither column leaves a gap. */}
-      <div className="grid gap-5 lg:grid-cols-[1.25fr_1fr]">
-        <CategorySpendCard snapshot={s} hasBudget={hasBudget} />
-        <div className="grid gap-5">
-          <GoalsCard goals={data.goals} />
-          <CashflowCard trend={data.trend} />
-        </div>
-      </div>
-      <RecentExpensesCard items={data.recentTransactions} />
     </div>
   );
 }

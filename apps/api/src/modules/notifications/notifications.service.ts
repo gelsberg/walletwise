@@ -8,6 +8,14 @@ import { MailService } from '../../mail/mail.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PortfolioService } from '../portfolio/portfolio.service';
 import { computeGoalProgress } from '../savings-goals/goal-progress';
+import { describeDevice, DUPLICATE_WINDOW_MINUTES, HISTORY_DAYS, looksDuplicated, unusualExpense } from './spending-signals';
+
+export type SecurityEvent =
+  | { kind: 'new_device'; userAgent: string | null | undefined }
+  | { kind: 'password_changed' }
+  | { kind: 'password_reset' }
+  | { kind: 'failed_logins'; attempts: number }
+  | { kind: 'data_exported' };
 
 interface NewNotification {
   type: NotificationType;
@@ -126,6 +134,119 @@ export class NotificationsService {
     await this.createMany(userId, pref, items);
   }
 
+  /**
+   * Right after an expense is added: tell the user if it's far larger than usual for its category,
+   * or looks like the same purchase entered twice. Neutral wording: big purchases are often planned.
+   */
+  async evaluateNewExpense(userId: string, transactionId: string): Promise<void> {
+    const pref = await this.preferences(userId);
+    if (!pref.notifyUnusualSpending) return;
+    const tx = await this.prisma.transaction.findFirst({
+      where: { id: transactionId, userId, deletedAt: null, type: 'EXPENSE' },
+      include: { category: { select: { name: true } } },
+    });
+    if (!tx) return;
+    const money = (v: string | number) => formatINR(v, pref.currency);
+    const amount = Number(tx.amount);
+    const items: NewNotification[] = [];
+
+    const windowStart = new Date(tx.createdAt.getTime() - DUPLICATE_WINDOW_MINUTES * 60_000);
+    const twins = await this.prisma.transaction.findMany({
+      where: { userId, deletedAt: null, type: 'EXPENSE', id: { not: tx.id }, categoryId: tx.categoryId, amount: tx.amount, date: tx.date, createdAt: { gte: windowStart } },
+      select: { categoryId: true, amount: true, date: true, description: true, createdAt: true },
+    });
+    const fingerprint = (t: typeof twins[number]) => ({ ...t, amount: Number(t.amount), date: formatDateOnly(t.date) });
+    if (twins.some((t) => looksDuplicated(fingerprint(tx), fingerprint(t)))) {
+      items.push({
+        type: 'UNUSUAL_SPENDING',
+        severity: 'INFO',
+        title: 'Did you add this expense twice?',
+        body: `“${tx.description}” for ${money(amount)} was added twice within a few minutes. If it was one purchase, delete the extra entry so your totals stay right.`,
+        link: '/transactions',
+        dedupeKey: `duplicate:${tx.id}`,
+      });
+    } else {
+      const since = new Date(tx.date);
+      since.setUTCDate(since.getUTCDate() - HISTORY_DAYS);
+      const [history, salary] = await Promise.all([
+        this.prisma.transaction.findMany({
+          where: { userId, deletedAt: null, type: 'EXPENSE', id: { not: tx.id }, categoryId: tx.categoryId, date: { gte: since, lte: tx.date } },
+          select: { amount: true },
+        }),
+        this.prisma.salaryRecord.findUnique({ where: { userId_year_month: { userId, year: tx.year, month: tx.month } }, select: { takeHomeAmount: true } }),
+      ]);
+      const unusual = unusualExpense(amount, history.map((h) => Number(h.amount)), salary ? Number(salary.takeHomeAmount) : null);
+      if (unusual) {
+        items.push({
+          type: 'UNUSUAL_SPENDING',
+          severity: 'INFO',
+          title: `A larger ${tx.category.name} expense than usual`,
+          body: `${money(amount)} for “${tx.description}” is well above your usual ${tx.category.name} expense of about ${money(unusual.typical)}. If you planned it, there's nothing to do. If you don't recognise it, check the entry.`,
+          link: `/transactions?categoryId=${tx.categoryId}`,
+          dedupeKey: `unusual:${tx.id}`,
+        });
+      }
+    }
+    await this.createMany(userId, pref, items);
+  }
+
+  /**
+   * Account security notices. These can't be turned off, and are emailed whenever email is set up,
+   * because they're how someone finds out their account is being used without them.
+   */
+  async securityEvent(userId: string, event: SecurityEvent, now = new Date()): Promise<void> {
+    const pref = await this.preferences(userId);
+    const when = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: pref.timezone }).format(now);
+    const notSure = 'If this wasn’t you, change your password now and sign out other devices in Settings › Security.';
+    const item: NewNotification =
+      event.kind === 'new_device'
+        ? {
+            type: 'SECURITY',
+            severity: 'WARNING',
+            title: 'New sign-in to your account',
+            body: `Someone signed in from ${describeDevice(event.userAgent)} on ${when}. If that was you, there's nothing to do. ${notSure}`,
+            link: '/settings?tab=security',
+            dedupeKey: `security:new-device:${now.getTime()}`,
+          }
+        : event.kind === 'password_changed'
+          ? {
+              type: 'SECURITY',
+              severity: 'WARNING',
+              title: 'Your password was changed',
+              body: `Your password was changed on ${when} and other devices were signed out. ${notSure}`,
+              link: '/settings?tab=security',
+              dedupeKey: `security:password-changed:${now.getTime()}`,
+            }
+          : event.kind === 'password_reset'
+            ? {
+                type: 'SECURITY',
+                severity: 'WARNING',
+                title: 'Your password was reset',
+                body: `Your password was reset using an email link on ${when}, and every device was signed out. If you didn't do this, reset it again and check your email account is secure.`,
+                link: '/settings?tab=security',
+                dedupeKey: `security:password-reset:${now.getTime()}`,
+              }
+            : event.kind === 'failed_logins'
+              ? {
+                  type: 'SECURITY',
+                  severity: 'CRITICAL',
+                  title: 'Several failed sign-in attempts',
+                  body: `There were ${event.attempts} failed attempts to sign in to your account in the last 15 minutes (latest ${when}). If that wasn't you, choose a stronger password you don't use anywhere else.`,
+                  link: '/settings?tab=security',
+                  // One notice per 15-minute window.
+                  dedupeKey: `security:failed-logins:${Math.floor(now.getTime() / 900_000)}`,
+                }
+              : {
+                  type: 'SECURITY',
+                  severity: 'INFO',
+                  title: 'Your data was exported',
+                  body: `A copy of your Walletwise data was downloaded on ${when}. ${notSure}`,
+                  link: '/settings?tab=security',
+                  dedupeKey: `security:export:${now.getTime()}`,
+                };
+    await this.createMany(userId, pref, [item], { forceEmail: true });
+  }
+
   /** Goal, recurring, month-end and missing-budget reminders for "today". */
   async evaluateReminders(userId: string, now = new Date()): Promise<void> {
     const pref = await this.preferences(userId);
@@ -181,7 +302,7 @@ export class NotificationsService {
             type: 'GOAL_REMINDER',
             severity: 'INFO',
             title: `Contribute to “${goal.name}”`,
-            body: `You planned ${formatINR(progress.monthlyContributionTarget)} this month and haven't recorded a contribution yet.`,
+            body: `You planned ${formatINR(progress.monthlyContributionTarget, pref.currency)} this month and haven't recorded a contribution yet.`,
             link: `/goals/${goal.id}`,
             dedupeKey: `goal:${period}:${goal.id}`,
           });
@@ -201,7 +322,7 @@ export class NotificationsService {
           type: 'RECURRING_DUE',
           severity: overdue ? 'WARNING' : 'INFO',
           title: `${r.description} ${overdue ? 'was due' : 'is due'} on ${new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(r.nextDueDate)}`,
-          body: `${formatINR(r.amount)} — tap “Log payment” on the Expenses page once it’s paid.`,
+          body: `${formatINR(r.amount, pref.currency)} — tap “Log payment” on the Expenses page once it’s paid.`,
           link: '/transactions',
           dedupeKey: `recurring:${r.id}:${formatDateOnly(r.nextDueDate)}`,
         });
@@ -264,7 +385,7 @@ export class NotificationsService {
 
   // ───────────────────────── helpers ─────────────────────────
 
-  private async createMany(userId: string, pref: UserPreference, items: NewNotification[]): Promise<void> {
+  private async createMany(userId: string, pref: UserPreference, items: NewNotification[], opts: { forceEmail?: boolean } = {}): Promise<void> {
     if (!items.length) return;
     const existing = new Set(
       (
@@ -280,15 +401,17 @@ export class NotificationsService {
       data: fresh.map((i) => ({ ...i, userId })) as Prisma.NotificationCreateManyInput[],
       skipDuplicates: true,
     });
-    if (pref.emailNotifications && this.mail.isConfigured) {
-      const important = fresh.filter((i) => i.severity !== 'INFO');
+    if ((pref.emailNotifications || opts.forceEmail) && this.mail.isConfigured) {
+      const important = opts.forceEmail ? fresh : fresh.filter((i) => i.severity !== 'INFO');
       if (important.length) {
         const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
         if (user) {
           await this.mail.send({
             to: user.email,
             subject: important.length === 1 ? `Walletwise: ${important[0].title}` : `Walletwise: ${important.length} budget alerts`,
-            text: `${important.map((i) => `• ${i.title}\n  ${i.body}`).join('\n\n')}\n\nOpen Walletwise: ${this.config.get('WEB_APP_URL')}/notifications\n\nYou can turn these emails off in Settings › Notifications.`,
+            text:
+              `${important.map((i) => `• ${i.title}\n  ${i.body}`).join('\n\n')}\n\nOpen Walletwise: ${this.config.get('WEB_APP_URL')}/notifications\n\n` +
+              (opts.forceEmail ? 'Security notices are always sent so you know about activity on your account.' : 'You can turn these emails off in Settings › Notifications.'),
           });
         }
       }
