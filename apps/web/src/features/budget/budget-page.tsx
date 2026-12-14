@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Copy,
   CircleAlert,
   CircleCheck,
   Ellipsis,
@@ -115,6 +116,21 @@ export function BudgetPage() {
     void invalidateFinance(queryClient);
   };
 
+  const prevMonth = shiftMonth(month, -1);
+  const previous = useQuery({
+    queryKey: ['budgets', 'month', prevMonth.year, prevMonth.month],
+    queryFn: () => api<{ budget: BudgetPlan | null }>(`/budgets/month/${prevMonth.year}/${prevMonth.month}`),
+  });
+  const canCopy = Boolean(previous.data?.budget?.approvedVersion);
+  const copy = useMutation({
+    mutationFn: () => api<BudgetPlan>('/budgets/copy-previous', { method: 'POST', body: month }),
+    onSuccess: (plan) => {
+      setPlan(plan);
+      toast.success(`Copied ${monthName(prevMonth.month)}’s budget. Review it and approve when you’re happy.`);
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+
   const generate = useMutation({
     mutationFn: () => api<BudgetPlan>('/budgets/generate', { method: 'POST', body: month }),
     onSuccess: (plan) => {
@@ -183,9 +199,16 @@ export function BudgetPage() {
           title={`Plan ${monthName(month.month)} ${month.year}`}
           description={`Based on your ${formatMoney(salary.data!.record!.totalIncome)} income, commitments, lifestyle and goals.`}
           action={
-            <Button onClick={() => generate.mutate()} loading={generate.isPending}>
-              <Sparkles /> Generate budget
-            </Button>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button onClick={() => generate.mutate()} loading={generate.isPending} disabled={copy.isPending}>
+                <Sparkles /> Generate budget
+              </Button>
+              {canCopy && (
+                <Button variant="outline" onClick={() => copy.mutate()} loading={copy.isPending} disabled={generate.isPending}>
+                  <Copy /> Copy {monthName(prevMonth.month)}’s budget
+                </Button>
+              )}
+            </div>
           }
         />
       ) : plan.draftVersion ? (
@@ -418,6 +441,7 @@ function DraftEditor({ plan, draft, onPlan }: { plan: BudgetPlan; draft: BudgetV
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm">
           <Badge variant="warning">Draft</Badge>
           <span className="text-muted-foreground">
+            {draft.note ? `${draft.note} ` : ''}
             {draft.basedOnVersion ? 'You’re editing a copy. Your approved budget stays in place until you approve this one.' : 'Not approved yet. Adjust the amounts, then approve.'}
           </span>
           {dirty && (

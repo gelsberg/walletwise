@@ -73,34 +73,53 @@ export class NotificationsService {
     const period = `${year}-${month}`;
     const label = monthLabel({ year, month });
     const items: NewNotification[] = [];
+    const money = (v: string | number) => formatINR(v, pref.currency);
+    const levels = [...(pref.budgetAlertLevels?.length ? pref.budgetAlertLevels : [pref.budgetThresholdPercent])].sort((a, b) => a - b);
+    const today = todayInZone(pref.timezone);
+    const current = yearMonthOf(today);
+    const daysLeft = current.year === year && current.month === month ? daysInMonth(year, month) - today.getUTCDate() + 1 : 0;
+    // Where an overspend could be covered from: flexible categories with money left, most first.
+    const flexibleWithRoom = snapshot.categories
+      .filter((c) => ['other', 'shopping', 'entertainment', 'dining'].includes(c.slug) && Number(c.remaining) > 0)
+      .sort((a, b) => Number(b.remaining) - Number(a.remaining));
     for (const row of snapshot.categories) {
       if (row.status === 'over' && pref.notifyOverspending) {
+        const cover = flexibleWithRoom.find((c) => c.categoryId !== row.categoryId);
         items.push({
           type: 'OVERSPENDING',
           severity: 'CRITICAL',
-          title: `Over budget: ${row.name}`,
-          body: `You've spent ${formatINR(row.actual)} on ${row.name} in ${label}, ${formatINR(Math.abs(Number(row.remaining)))} more than the ${formatINR(row.planned)} you planned.`,
-          link: `/portfolio?year=${year}&month=${month}`,
+          title: `${row.name} is over budget`,
+          body:
+            `You've spent ${money(row.actual)} on ${row.name} in ${label}, ${money(Math.abs(Number(row.remaining)))} more than planned.` +
+            (cover ? ` You could cover it from ${cover.name}, which has ${money(cover.remaining)} left.` : ' Easing off optional spending for the rest of the month will balance it out.'),
+          link: `/budget?year=${year}&month=${month}`,
           dedupeKey: `over:${period}:${row.categoryId}`,
         });
-      } else if (row.status === 'warning' && pref.notifyBudgetThreshold) {
-        items.push({
-          type: 'BUDGET_THRESHOLD',
-          severity: 'WARNING',
-          title: `${row.percentUsed}% of ${row.name} budget used`,
-          body: `${formatINR(row.remaining)} left of your ${formatINR(row.planned)} ${row.name} budget for ${label}.`,
-          link: `/portfolio?year=${year}&month=${month}`,
-          dedupeKey: `threshold:${period}:${row.categoryId}`,
-        });
+        continue;
       }
+      if (!pref.notifyBudgetThreshold || row.percentUsed === null || Number(row.planned) <= 0) continue;
+      // Only the highest level reached alerts, once per level per month.
+      const level = [...levels].reverse().find((l) => row.percentUsed! >= l);
+      if (!level) continue;
+      const perDay = daysLeft > 0 ? Math.floor(Number(row.remaining) / daysLeft / 10) * 10 : 0;
+      items.push({
+        type: 'BUDGET_THRESHOLD',
+        severity: level >= 90 ? 'WARNING' : 'INFO',
+        title: `${level}% of your ${row.name} budget used`,
+        body:
+          `${money(row.remaining)} left of ${money(row.planned)} for ${label}.` +
+          (perDay > 0 ? ` That's about ${money(perDay)} a day for the next ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}.` : ''),
+        link: `/budget?year=${year}&month=${month}`,
+        dedupeKey: `threshold:${period}:${row.categoryId}:${level}`,
+      });
     }
     if (pref.notifyOverspending && Number(snapshot.totals.remainingExpenseBudget) < 0) {
       items.push({
         type: 'OVERSPENDING',
         severity: 'CRITICAL',
-        title: `Total spending is over budget for ${label}`,
-        body: `Expenses of ${formatINR(snapshot.totals.actualExpenses)} exceed your planned ${formatINR(snapshot.totals.plannedExpenses)}.`,
-        link: `/portfolio?year=${year}&month=${month}`,
+        title: `Spending is over budget for ${label}`,
+        body: `Expenses of ${money(snapshot.totals.actualExpenses)} are above your planned ${money(snapshot.totals.plannedExpenses)}. Your budget planner shows where it went and what's still flexible.`,
+        link: `/budget?year=${year}&month=${month}`,
         dedupeKey: `over-total:${period}`,
       });
     }

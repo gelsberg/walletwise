@@ -17,7 +17,8 @@ import { announceBudgetUpdates, type BudgetGoalUpdate } from '@/lib/budget-updat
 import { currentYearMonth, formatMoney, monthName, todayIso } from '@/lib/format';
 import { invalidateFinance } from '@/lib/query';
 import type { Goal } from '@/lib/types';
-import { moneyField, optionalMoneyField, pastOrTodayDate } from '@/lib/validation';
+import { suggestedMonthly } from '@/lib/goals';
+import { cleanMoney, moneyField, optionalMoneyField, pastOrTodayDate } from '@/lib/validation';
 
 export const GOAL_TYPES = [
   { value: 'EMERGENCY_FUND', label: 'Emergency fund' },
@@ -90,6 +91,13 @@ export function GoalFormDialog({ goal, open, onOpenChange }: { goal: Goal | null
     onError: (e) => toast.error(errorMessage(e)),
   });
   const e = form.formState.errors;
+  const watched = form.watch();
+  const num = (v: string | undefined) => {
+    const n = Number(cleanMoney(v ?? ''));
+    return Number.isFinite(n) ? n : 0;
+  };
+  // Already saved: the opening amount for a new goal, the recorded savings for an existing one.
+  const plan = suggestedMonthly(num(watched.targetAmount), goal ? Number(goal.savedAmount) : num(watched.initialSaved), watched.targetDate ?? '', todayIso());
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -113,7 +121,26 @@ export function GoalFormDialog({ goal, open, onOpenChange }: { goal: Goal | null
             <Field label="Target date" htmlFor="g-date" optional error={e.targetDate?.message}>
               <Input id="g-date" type="date" min={todayIso()} {...form.register('targetDate')} />
             </Field>
-            <Field label="Monthly contribution" htmlFor="g-monthly" optional hint="Leave blank to derive from the date" error={e.monthlyTarget?.message}>
+            <Field
+              label="Monthly contribution"
+              htmlFor="g-monthly"
+              optional
+              error={e.monthlyTarget?.message}
+              hint={
+                plan ? (
+                  <span aria-live="polite">
+                    {formatMoney(plan.amount)}/month reaches it by the date ({formatMoney(plan.remaining)} over {plan.months} {plan.months === 1 ? 'month' : 'months'}).{' '}
+                    {cleanMoney(watched.monthlyTarget ?? '') !== String(plan.amount) && (
+                      <button type="button" className="font-medium text-iris-strong underline-offset-4 hover:underline" onClick={() => form.setValue('monthlyTarget', String(plan.amount), { shouldValidate: true })}>
+                        Use this
+                      </button>
+                    )}
+                  </span>
+                ) : (
+                  'Add a target date and we’ll work this out'
+                )
+              }
+            >
               <MoneyInput id="g-monthly" {...form.register('monthlyTarget')} />
             </Field>
             <Field label="Priority" htmlFor="g-priority" hint="Higher priority goals are funded first">

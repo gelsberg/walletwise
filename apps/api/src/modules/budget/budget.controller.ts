@@ -14,6 +14,13 @@ export class BudgetController {
     return this.budgets.generate(user.id, dto.year, dto.month);
   }
 
+  /** Start the month's draft from the previous month's approved budget. */
+  @Post('copy-previous')
+  @HttpCode(200)
+  copyPrevious(@CurrentUser() user: AuthUser, @Body() dto: GenerateBudgetDto) {
+    return this.budgets.copyPrevious(user.id, dto.year, dto.month);
+  }
+
   @Get()
   list(@CurrentUser() user: AuthUser, @Query() query: ListBudgetsQuery) {
     return this.budgets.list(user.id, query.year);

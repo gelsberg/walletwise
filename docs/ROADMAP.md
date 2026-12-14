@@ -44,3 +44,10 @@ Each phase ends with tests, a desktop and mobile check, and a summary of what ch
 - **Reliability.** API requests time out after 60 s with a clear message (browsers without `AbortSignal.any` keep no time limit). Loading, error and empty states were checked on every page; a route-level error screen already exists.
 
 Still open from Phase 1: a full screen-reader pass and colour-contrast measurement (planned with the Phase 5 audit).
+
+### Phase 2, done 2026-12-15
+- **Category suggestions.** `GET /categories/suggest` learns from the user's own past expenses first, then an India-first keyword list (Swiggy, Uber, Jio, Netflix, BigBasket…; whole-word matching). In the expense form, Description now comes before Category; typing fills in a suggested category with a one-line reason. It never overrides a category the person picked.
+- **Copy last month's budget.** `POST /budgets/copy-previous` drafts this month from last month's approved budget at this month's income, leaves out finished goals, and warns if the copy plans more than this month's income (then it can't be approved until adjusted). The planner offers "Copy November's budget" next to "Generate budget" when last month was approved.
+- **Compare months.** Budget history has a two-month comparison of spent and planned per category, biggest changes first, with an in-progress note for unfinished months. Rises and falls are marked with text and arrows, not colour alone.
+- **Alert levels.** Category alerts fire at each chosen level (default 70% and 90%, choose up to four from 50–90%); only the highest level crossed alerts, once per month. 100% is the over-budget alert, which now suggests where to cover the overspend from. Alerts show amounts in the user's currency, with what's left per day.
+- **Goal planning.** The goal form shows the monthly amount needed from target, amount already saved and date, with a "Use this" button. It counts months the same way the server does (the onboarding hint was off by one month; fixed).

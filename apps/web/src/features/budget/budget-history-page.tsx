@@ -12,6 +12,7 @@ import { Skeleton } from '@/components/ui/misc';
 import { api } from '@/lib/api';
 import { formatDate } from '@/lib/format';
 import type { BudgetListItem, BudgetPlan, BudgetVersion } from '@/lib/types';
+import { CompareMonths } from './compare-months';
 
 const STATUS_VARIANT = { APPROVED: 'good', SUPERSEDED: 'secondary', DRAFT: 'warning', DISCARDED: 'secondary' } as const;
 
@@ -34,6 +35,7 @@ export function BudgetHistoryPage() {
         <EmptyState icon={History} title="No budgets yet" description="Budgets you generate and approve will appear here." action={<Button asChild><Link to="/budget">Plan a budget</Link></Button>} />
       ) : (
         <div className="grid gap-3">
+          <CompareMonths />
           {list.data.map((b) => (
             <Card key={b.id}>
               <button className="w-full text-left" onClick={() => setOpenPlan(openPlan === b.id ? null : b.id)} aria-expanded={openPlan === b.id}>

@@ -19,6 +19,15 @@ import { invalidateFinance } from '@/lib/query';
 import type { Transaction } from '@/lib/types';
 import { moneyField, pastOrTodayDate } from '@/lib/validation';
 
+interface CategorySuggestion {
+  categoryId: string;
+  source: 'history' | 'keyword';
+  basedOn: string;
+}
+
+const suggestionReason = (s: CategorySuggestion) =>
+  s.source === 'history' ? `Suggested from your earlier “${s.basedOn}” expense. Change it if needed.` : `Suggested because it mentions “${s.basedOn}”. Change it if needed.`;
+
 export const expenseSchema = z.object({
   amount: moneyField(),
   categoryId: z.string().uuid('Choose a category'),
@@ -55,6 +64,34 @@ export function ExpenseFormDialog({ open, onOpenChange, transaction }: { open: b
   React.useEffect(() => {
     if (open) form.reset(defaults);
   }, [open, defaults, form]);
+
+  // Suggest a category from the description, unless the person picked one themselves.
+  const categoryChosen = React.useRef(false);
+  const [suggestion, setSuggestion] = React.useState<CategorySuggestion | null>(null);
+  React.useEffect(() => {
+    categoryChosen.current = editing;
+    setSuggestion(null);
+  }, [open, editing]);
+  const description = form.watch('description');
+  React.useEffect(() => {
+    if (!open || editing || categoryChosen.current) return;
+    const text = (description ?? '').trim();
+    if (text.length < 3) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      api<{ suggestion: CategorySuggestion | null }>('/categories/suggest', { query: { q: text }, signal: controller.signal })
+        .then(({ suggestion: s }) => {
+          if (!s || categoryChosen.current || !categories.data?.some((c) => c.id === s.categoryId)) return;
+          setSuggestion(s);
+          form.setValue('categoryId', s.categoryId, { shouldValidate: form.formState.isSubmitted });
+        })
+        .catch(() => undefined); // a suggestion is a convenience; failures stay silent
+    }, 350);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [description, open, editing, categories.data, form]);
 
   const submitKey = useSubmitKey(open);
   const mutation = useMutation({
@@ -94,8 +131,20 @@ export function ExpenseFormDialog({ open, onOpenChange, transaction }: { open: b
               <Input id="exp-date" type="date" max={todayIso()} aria-invalid={!!errors.date} {...form.register('date')} />
             </Field>
           </div>
-          <Field label="Category" htmlFor="exp-category" error={errors.categoryId?.message}>
-            <NativeSelect id="exp-category" aria-invalid={!!errors.categoryId} {...form.register('categoryId')}>
+          <Field label="Description" htmlFor="exp-desc" error={errors.description?.message}>
+            <Input id="exp-desc" placeholder="e.g. Weekly groceries" aria-invalid={!!errors.description} {...form.register('description')} />
+          </Field>
+          <Field
+            label="Category"
+            htmlFor="exp-category"
+            error={errors.categoryId?.message}
+            hint={suggestion && form.watch('categoryId') === suggestion.categoryId ? <span aria-live="polite">{suggestionReason(suggestion)}</span> : undefined}
+          >
+            <NativeSelect
+              id="exp-category"
+              aria-invalid={!!errors.categoryId}
+              {...form.register('categoryId', { onChange: () => (categoryChosen.current = true) })}
+            >
               <option value="">Choose a category</option>
               {categories.data?.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -103,9 +152,6 @@ export function ExpenseFormDialog({ open, onOpenChange, transaction }: { open: b
                 </option>
               ))}
             </NativeSelect>
-          </Field>
-          <Field label="Description" htmlFor="exp-desc" error={errors.description?.message}>
-            <Input id="exp-desc" placeholder="e.g. Weekly groceries" aria-invalid={!!errors.description} {...form.register('description')} />
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Payment method" htmlFor="exp-method">

@@ -70,6 +70,8 @@ export interface Preferences {
   aiStoreConversations: boolean;
   notifyBudgetThreshold: boolean;
   budgetThresholdPercent: number;
+  /** Percentages (50–99) that each trigger one category alert per month. */
+  budgetAlertLevels: number[];
   notifyOverspending: boolean;
   notifyGoalReminders: boolean;
   notifyRecurringDue: boolean;

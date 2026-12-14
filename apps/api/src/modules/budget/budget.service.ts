@@ -30,7 +30,7 @@ interface StoredSuggestion {
   kind: 'EXPENSE' | 'SAVINGS' | 'INVESTMENT';
   amount: string;
   isMandatory: boolean;
-  source: 'COMMITMENT' | 'ENGINE';
+  source: 'COMMITMENT' | 'ENGINE' | 'USER';
   explanation: string;
   savingsGoalId: string | null;
   sortOrder: number;
@@ -143,41 +143,119 @@ export class BudgetService {
     const { engineInput, result } = await this.runEngine(userId, year, month, income.total);
     const suggestions = this.toSuggestions(result);
 
-    const planId = await this.prisma.$transaction(async (tx) => {
-      let plan = await tx.budgetPlan.findUnique({
-        where: { userId_year_month: { userId, year, month } },
-        include: { versions: true },
-      });
-      if (!plan) {
-        plan = await tx.budgetPlan.create({
-          data: { userId, year, month, currency: income.currency },
-          include: { versions: true },
-        });
-      }
+    const planId = await this.saveDraft(userId, year, month, income.currency, this.versionEngineData(result, engineInput, suggestions), suggestions, 'budget.generated');
+    return this.get(userId, planId);
+  }
+
+  /**
+   * Puts a set of allocations into the month's draft: replaces an open draft, or starts a new draft
+   * version next to an approved one (which stays untouched), creating the plan if needed.
+   */
+  private async saveDraft(
+    userId: string,
+    year: number,
+    month: number,
+    currency: string,
+    versionData: Omit<Prisma.BudgetPlanVersionUncheckedCreateInput, 'budgetPlanId' | 'versionNumber'>,
+    suggestions: StoredSuggestion[],
+    auditAction: 'budget.generated' | 'budget.copied',
+  ): Promise<string> {
+    return this.prisma.$transaction(async (tx) => {
+      let plan = await tx.budgetPlan.findUnique({ where: { userId_year_month: { userId, year, month } }, include: { versions: true } });
+      if (!plan) plan = await tx.budgetPlan.create({ data: { userId, year, month, currency }, include: { versions: true } });
       const draft = plan.versions.find((v) => v.status === 'DRAFT');
       if (draft) {
         await tx.budgetAllocation.deleteMany({ where: { versionId: draft.id } });
-        await tx.budgetPlanVersion.update({
-          where: { id: draft.id },
-          data: this.versionEngineData(result, engineInput, suggestions),
-        });
+        await tx.budgetPlanVersion.update({ where: { id: draft.id }, data: versionData });
         await this.createAllocations(tx, draft.id, suggestions);
       } else {
-        const nextNumber = Math.max(0, ...plan.versions.map((v) => v.versionNumber)) + 1;
         const approved = plan.versions.find((v) => v.id === plan!.approvedVersionId);
         const version = await tx.budgetPlanVersion.create({
           data: {
+            ...versionData,
             budgetPlanId: plan.id,
-            versionNumber: nextNumber,
+            versionNumber: Math.max(0, ...plan.versions.map((v) => v.versionNumber)) + 1,
             basedOnVersion: approved?.versionNumber ?? null,
-            ...this.versionEngineData(result, engineInput, suggestions),
           },
         });
         await this.createAllocations(tx, version.id, suggestions);
       }
-      await this.audit.log('budget.generated', userId, { type: 'BudgetPlan', id: plan.id }, { year, month }, tx);
+      await this.audit.log(auditAction, userId, { type: 'BudgetPlan', id: plan.id }, { year, month }, tx);
       return plan.id;
     });
+  }
+
+  /**
+   * Starts this month's draft from last month's approved budget, at this month's income.
+   * Rows for goals that are no longer active are left out; nothing else is changed, so the
+   * draft can be over income — it then shows a warning and can't be approved until adjusted.
+   */
+  async copyPrevious(userId: string, year: number, month: number) {
+    const income = await this.salary.getMonthlyIncome(userId, year, month);
+    if (!income.hasSalaryRecord) {
+      throw new UnprocessableEntityException(`Add your salary for ${monthLabel({ year, month })} before planning its budget.`);
+    }
+    const prev = addMonths({ year, month }, -1);
+    const prevLabel = monthLabel(prev);
+    const prevPlan = await this.prisma.budgetPlan.findUnique({
+      where: { userId_year_month: { userId, year: prev.year, month: prev.month } },
+      include: { approvedVersion: { include: versionInclude } },
+    });
+    const source = prevPlan?.approvedVersion;
+    if (!source) throw new UnprocessableEntityException(`There’s no approved budget for ${prevLabel} to copy.`);
+
+    const activeGoals = new Set((await this.prisma.savingsGoal.findMany({ where: { userId, status: 'ACTIVE' }, select: { id: true } })).map((g) => g.id));
+    const dropped = source.allocations.filter((a) => a.isSelected && a.savingsGoalId && !activeGoals.has(a.savingsGoalId));
+    const rows = source.allocations.filter((a) => a.isSelected && !dropped.includes(a));
+    const suggestions: StoredSuggestion[] = rows.map((a, index) => ({
+      categoryId: a.categoryId,
+      label: a.label,
+      kind: a.kind,
+      amount: money(a.amount).toFixed(2),
+      isMandatory: a.isMandatory,
+      source: a.source,
+      explanation: a.explanation ?? `Same as ${prevLabel}.`,
+      savingsGoalId: a.savingsGoalId,
+      sortOrder: index,
+    }));
+    const total = sum(rows.map((a) => money(a.amount)));
+    const currency = prevPlan.currency;
+    const f = (d: Prisma.Decimal) => formatAmount(d, currency);
+    const warnings: { code: string; severity: 'info' | 'warning' | 'critical'; message: string }[] = [];
+    if (total.greaterThan(income.total)) {
+      warnings.push({
+        code: 'COPIED_OVER_INCOME',
+        severity: 'critical',
+        message: `${prevLabel}’s plan adds up to ${f(total)}, but your ${monthLabel({ year, month })} income is ${f(income.total)}. Lower some amounts by ${f(total.minus(income.total))} before approving.`,
+      });
+    } else if (total.lessThan(income.total)) {
+      warnings.push({
+        code: 'UNALLOCATED_BALANCE',
+        severity: 'info',
+        message: `Your income is ${f(income.total.minus(total))} higher than ${prevLabel}. Give it a job: add it to a goal, savings or flexible spending.`,
+      });
+    }
+    if (dropped.length) {
+      warnings.push({ code: 'GOALS_DROPPED', severity: 'info', message: `Left out finished goals: ${dropped.map((a) => a.label.replace(/^Goal: /, '')).join(', ')}.` });
+    }
+    const planId = await this.saveDraft(
+      userId,
+      year,
+      month,
+      income.currency,
+      {
+        status: 'DRAFT',
+        totalIncome: income.total,
+        totalAllocated: total,
+        unallocated: income.total.minus(total),
+        engineVersion: source.engineVersion,
+        engineInputs: JSON.parse(JSON.stringify({ copiedFrom: { ...prev, versionNumber: source.versionNumber }, suggestions })) as Prisma.InputJsonValue,
+        warnings: warnings as unknown as Prisma.InputJsonValue,
+        note: `Copied from ${prevLabel} (version ${source.versionNumber}).`,
+      },
+      suggestions,
+      'budget.copied',
+    );
     return this.get(userId, planId);
   }
 

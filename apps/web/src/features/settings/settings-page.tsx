@@ -23,6 +23,7 @@ import { currencyOptions } from '@/lib/currencies';
 import { formatRelative } from '@/lib/format';
 import { invalidateFinance } from '@/lib/query';
 import type { Preferences, Profile } from '@/lib/types';
+import { cn } from '@/lib/utils';
 import { passwordRule } from '@/lib/validation';
 
 export function SettingsPage() {
@@ -82,6 +83,7 @@ function ToggleRow({ label, description, checked, onChange, disabled }: { label:
   );
 }
 
+const ALERT_LEVELS = [50, 60, 70, 80, 90];
 const LEVELS = [{ value: 'LOW', label: 'Low' }, { value: 'MODERATE', label: 'Moderate' }, { value: 'HIGH', label: 'High' }];
 
 function ProfileSettings() {
@@ -241,16 +243,37 @@ function NotificationSettings() {
     <Card>
       <CardHeader><CardTitle>Notifications</CardTitle><CardDescription>Choose which alerts and reminders you receive.</CardDescription></CardHeader>
       <CardContent className="divide-y">
-        <ToggleRow label="Budget limit alerts" description="When a category reaches your threshold." checked={p.notifyBudgetThreshold} onChange={t('notifyBudgetThreshold')} />
+        <ToggleRow label="Budget limit alerts" description="One alert per level as a category fills up." checked={p.notifyBudgetThreshold} onChange={t('notifyBudgetThreshold')} />
         {p.notifyBudgetThreshold && (
-          <div className="flex items-center justify-between gap-4 py-3.5">
-            <label htmlFor="thr" className="text-sm">Alert when a category reaches</label>
-            <NativeSelect id="thr" className="w-28" value={p.budgetThresholdPercent} onChange={(e) => update.mutate({ budgetThresholdPercent: Number(e.target.value) })}>
-              {[50, 60, 70, 75, 80, 85, 90, 95].map((v) => <option key={v} value={v}>{v}%</option>)}
-            </NativeSelect>
+          <div className="grid gap-2 py-3.5">
+            <p id="alert-levels" className="text-sm">Alert me when a category reaches</p>
+            <div role="group" aria-labelledby="alert-levels" className="flex flex-wrap gap-2">
+              {ALERT_LEVELS.map((level) => {
+                const levels = p.budgetAlertLevels?.length ? p.budgetAlertLevels : [p.budgetThresholdPercent];
+                const on = levels.includes(level);
+                const onlyOne = on && levels.length === 1;
+                return (
+                  <button
+                    key={level}
+                    type="button"
+                    aria-pressed={on}
+                    disabled={onlyOne || (!on && levels.length >= 4) || update.isPending}
+                    title={onlyOne ? 'Keep at least one level, or turn these alerts off above' : undefined}
+                    onClick={() => update.mutate({ budgetAlertLevels: on ? levels.filter((l) => l !== level) : [...levels, level] })}
+                    className={cn(
+                      'inline-flex h-9 min-w-14 items-center justify-center rounded-full border px-3 text-sm tabular transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed',
+                      on ? 'border-primary bg-accent font-medium text-accent-foreground' : 'bg-card hover:bg-muted disabled:opacity-50',
+                    )}
+                  >
+                    {level}%
+                  </button>
+                );
+              })}
+              <span className="inline-flex h-9 items-center text-xs text-muted-foreground">100% is the over-budget alert below.</span>
+            </div>
           </div>
         )}
-        <ToggleRow label="Overspending alerts" description="When spending goes over a category or total budget." checked={p.notifyOverspending} onChange={t('notifyOverspending')} />
+        <ToggleRow label="Overspending alerts" description="When spending goes over a category or total budget, with where you could cover it from." checked={p.notifyOverspending} onChange={t('notifyOverspending')} />
         <ToggleRow label="Goal contribution reminders" description="Late in the month if you haven’t contributed." checked={p.notifyGoalReminders} onChange={t('notifyGoalReminders')} />
         <ToggleRow label="Recurring expense reminders" description="When a recurring payment is due." checked={p.notifyRecurringDue} onChange={t('notifyRecurringDue')} />
         <ToggleRow label="Month-end review" description="A nudge to review the month and plan the next." checked={p.notifyMonthEndReview} onChange={t('notifyMonthEndReview')} />

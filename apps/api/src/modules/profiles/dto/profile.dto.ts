@@ -1,6 +1,8 @@
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsBoolean,
   IsEnum,
   IsIn,
@@ -66,6 +68,8 @@ export class UpdatePreferencesDto {
   @IsOptional() @IsBoolean() aiStoreConversations?: boolean;
   @IsOptional() @IsBoolean() notifyBudgetThreshold?: boolean;
   @IsOptional() @Type(() => Number) @IsInt() @Min(50) @Max(100) budgetThresholdPercent?: number;
+  /** Alert when a category reaches each of these percentages (50–99); over-budget (100%) is notifyOverspending. */
+  @IsOptional() @IsArray() @ArrayMinSize(1) @ArrayMaxSize(4) @IsInt({ each: true }) @Min(50, { each: true }) @Max(99, { each: true }) budgetAlertLevels?: number[];
   @IsOptional() @IsBoolean() notifyOverspending?: boolean;
   @IsOptional() @IsBoolean() notifyGoalReminders?: boolean;
   @IsOptional() @IsBoolean() notifyRecurringDue?: boolean;

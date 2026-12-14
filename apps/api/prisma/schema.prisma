@@ -346,6 +346,9 @@ model UserPreference {
   // Notification controls
   notifyBudgetThreshold  Boolean   @default(true)
   budgetThresholdPercent Int       @default(80)
+  /// Percent-used levels (50–99) that each trigger one category alert per month; 100% is the overspending alert.
+  /// budgetThresholdPercent mirrors the lowest level and drives the "warning" status colour.
+  budgetAlertLevels      Int[]     @default([70, 90])
   notifyOverspending     Boolean   @default(true)
   notifyGoalReminders    Boolean   @default(true)
   notifyRecurringDue     Boolean   @default(true)

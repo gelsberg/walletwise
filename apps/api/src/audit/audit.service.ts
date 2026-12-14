@@ -25,6 +25,7 @@ export type AuditAction =
   | 'budget.approved'
   | 'budget.revision_created'
   | 'budget.goal_synced'
+  | 'budget.copied'
   | 'budget.draft_discarded'
   | 'transaction.deleted'
   | 'transaction.imported'

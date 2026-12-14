@@ -39,7 +39,7 @@ Base URL: `/api` through the web app's proxy (dev: Vite, prod: nginx), or the AP
 | GET | `/users/me/export` | Full JSON export (download) |
 | DELETE | `/users/me` | `{ password, confirmation: "DELETE" }` — permanent cascade delete |
 | GET/PATCH | `/profile` | `dateOfBirth` (YYYY-MM-DD; sets `ageRange`), `country` (ISO alpha-2), `stateCode` (server stores the name in `state`; cleared when the country changes), `city`, `phone` (any international format in, E.164 out), employment, occupation, income type, pay day, stability, living situation, food/entertainment/shopping levels, transport |
-| GET/PATCH | `/preferences` | Currency (any ISO 4217 code), year basis (`CALENDAR`/`INDIAN_FY`), AI privacy toggles, notification toggles & threshold |
+| GET/PATCH | `/preferences` | Currency (any ISO 4217 code), year basis (`CALENDAR`/`INDIAN_FY`), AI privacy toggles, notification toggles, `budgetAlertLevels` (1–4 values, 50–99; each fires one category alert per month, only the highest crossed; `budgetThresholdPercent` mirrors the lowest) |
 | GET | `/onboarding` | Status |
 | POST | `/onboarding` | `{ name?, currency?, profile?, salary?, commitments?[], goals?[] }` — atomic |
 
@@ -70,11 +70,13 @@ Data: Countries States Cities Database (ODbL-1.0), shipped in `@countrystatecity
 | POST/PATCH | `/commitments[/:id]` | `{ name, type, kind?: FIXED\|ESTIMATED, amount, frequency?, dueDay?, startDate?, endDate?, categoryId? }` |
 | DELETE | `/commitments/:id` | Archives (history kept) |
 | GET | `/categories?kind=` | System + custom categories |
+| GET | `/categories/suggest?q=` | `{ suggestion: { categoryId, source: history\|keyword, basedOn } \| null }` — the user's own past expenses first (exact description/merchant counts most), then a built-in keyword list (`category-suggest.ts`) |
 | POST/PATCH/DELETE | `/categories[/:id]` | Custom categories only (delete = archive) |
 
 ## Budgets
 | Method | Path | Notes |
 |---|---|---|
+| POST | `/budgets/copy-previous` | `{ year, month }` — draft from the previous month's approved budget at this month's income; finished goals left out; warns `COPIED_OVER_INCOME` (critical) or `UNALLOCATED_BALANCE`. `422` without salary or without a previous approved budget |
 | POST | `/budgets/generate` | `{ year, month }` — new plan/draft, or replaces the open draft, or creates a new draft beside an approved version. Requires salary (`422`) |
 | GET | `/budgets?year=` | Plans with status/version summary |
 | GET | `/budgets/month/:year/:month` | `{ budget \| null }` |

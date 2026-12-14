@@ -19,6 +19,7 @@ import { currencyOptions, currencySymbol } from '@/lib/currencies';
 import { currentYearMonth, formatMoney, monthName, todayIso } from '@/lib/format';
 import { invalidateFinance } from '@/lib/query';
 import { cn } from '@/lib/utils';
+import { suggestedMonthly } from '@/lib/goals';
 import { cleanMoney } from '@/lib/validation';
 
 type Opt = { value: string; label: string; hint?: string };
@@ -134,12 +135,7 @@ const DEFAULT_GOALS: GoalRow[] = [
 
 const STEPS = ['About you', 'Income', 'Commitments', 'Lifestyle', 'Goals', 'Review'];
 
-/** "≈ ₹4,000/month to get there" once a goal has both an amount and a date. */
-function monthsUntil(dateIso: string): number {
-  const [y, m] = dateIso.split('-').map(Number);
-  const now = new Date();
-  return Math.max(1, (y - now.getFullYear()) * 12 + (m - (now.getMonth() + 1)));
-}
+
 const isMoney = (v: string) => /^\d{1,12}(\.\d{1,2})?$/.test(cleanMoney(v));
 
 export function OnboardingPage() {
@@ -305,7 +301,7 @@ export function OnboardingPage() {
   const money = (v: number | string) => formatMoney(v, { currency: state.currency });
   const goalMonthlyHint = (g: GoalRow) =>
     g.targetDate && isMoney(g.targetAmount) && amountOf(g.targetAmount) > 0 && g.targetDate > todayIso()
-      ? `About ${money(Math.ceil(amountOf(g.targetAmount) / monthsUntil(g.targetDate) / 100) * 100)}/month to get there`
+      ? `About ${money(suggestedMonthly(amountOf(g.targetAmount), 0, g.targetDate, todayIso())!.amount)}/month to get there`
       : 'Helps us work out the monthly amount';
 
   return (

@@ -21,6 +21,11 @@ export class CategoriesController {
     return this.categories.list(user.id, query.kind);
   }
 
+  @Get('suggest')
+  async suggest(@CurrentUser() user: AuthUser, @Query('q') q?: string) {
+    return { suggestion: typeof q === 'string' ? await this.categories.suggest(user.id, q) : null };
+  }
+
   @Post()
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateCategoryDto) {
     return this.categories.create(user.id, dto);
