@@ -1,0 +1,726 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
+@import '@fontsource-variable/archivo/wdth.css';
+@import '@fontsource-variable/manrope';
+@import '@fontsource-variable/fraunces/full.css';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Walletwise design tokens — "plum & coral".
+ * Warm blush canvas, soft cream cards with large radii and plum-tinted shadows,
+ * a deep plum sidebar and statement surface, coral as the warm highlight, and
+ * soft pastel tints (coral, sage, lilac) for feature cards and category chips.
+ * Green / amber / red stay reserved for status.
+ * Every colour is a CSS variable that flips under `.dark`, including the
+ * slate/sky/red/amber/emerald ramps used by utility classes.
+ * Legacy token names (brand, iris*) are kept so components need no rename:
+ *   brand       = plum (primary surfaces)
+ *   iris        = peach tint readable on plum surfaces
+ *   iris-strong = text-safe plum accent on cards (links, focus, emphasis)
+ *   iris-soft   = plum wash for selected/highlight backgrounds
+ * Chart series were validated with the dataviz palette checks (light + dark).
+ */
+:root {
+  --radius: 0.875rem;
+  --ink: #2b1426;
+  --brand: #5e1f50;
+  --brand-soft: #7a2e6a;
+  --brand-deep: #3a0f31;
+  --brand-foreground: #ffffff;
+  --iris: #f9b296;
+  --iris-light: #fcd3c2;
+  --iris-strong: #8a2f78;
+  --iris-soft: #f8e9f1;
+  --canvas: #faf3ef;
+  --canvas-deep: #f2e6e1;
+  --sidebar: #3d1236;
+  --sidebar-from: #4f1846;
+  --sidebar-to: #2c0c27;
+  --sidebar-fg: #f7e9f1;
+  --sidebar-muted: #c2a6ba;
+  --sidebar-active: rgba(255, 255, 255, 0.1);
+  --sidebar-border: rgba(255, 255, 255, 0.08);
+  --background: #faf3ef;
+  --foreground: #2b1426;
+  --card: #fffcfa;
+  --card-foreground: #2b1426;
+  --popover: #fffcfa;
+  --popover-foreground: #2b1426;
+  --primary: #5e1f50;
+  --primary-foreground: #ffffff;
+  --secondary: #f5ebe7;
+  --secondary-foreground: #2b1426;
+  --muted: #f6eeea;
+  --muted-foreground: #7b6573;
+  --accent: #f8e9f1;
+  --accent-foreground: #5e1f50;
+  --destructive: #d23b3b;
+  --destructive-foreground: #ffffff;
+  --border: #eedfd8;
+  --input: #e4d2ca;
+  --ring: #8a2f78;
+  /* Tinted feature surfaces (cards, chips, icon tiles) */
+  --coral: #f08a64;
+  --coral-soft: #fde8de;
+  --coral-text: #b4472a;
+  --sage: #6aa57f;
+  --sage-soft: #e7f1e9;
+  --sage-text: #2f6b45;
+  --lilac: #b48ad8;
+  --lilac-soft: #f1e7f8;
+  --lilac-text: #6a3d93;
+  --series-1: #8a2f78;
+  --series-2: #e2683f;
+  --series-3: #2c78d8;
+  --series-4: #2f9466;
+  --chart-grid: #f1e6e1;
+  --chart-axis: #e4d2ca;
+  --chart-ink: #7b6573;
+  --chart-track: #ecdcd5;
+  --chart-hover: rgba(94, 31, 80, 0.045);
+  --status-good: #13965f;
+  --status-good-text: #106b46;
+  --status-good-soft: #e2f4ea;
+  --status-warning: #d97706;
+  --status-warning-text: #92400e;
+  --status-warning-soft: #fdf1dc;
+  --status-serious: #ea580c;
+  --status-critical: #d23b3b;
+  --surface-from: #7a2a6a;
+  --surface-to: #3d1036;
+  --surface-glow: rgba(240, 138, 100, 0.28);
+  --elev-card: 0 1px 2px rgba(61, 18, 54, 0.04), 0 8px 24px -12px rgba(61, 18, 54, 0.12);
+  --shadow-pop: 0 1px 2px rgba(61, 18, 54, 0.06), 0 16px 40px -12px rgba(61, 18, 54, 0.28);
+  --slate-50: #fcf8f6;
+  --slate-100: #f6eeea;
+  --slate-200: #eedfd8;
+  --slate-300: #dcc8c0;
+  --slate-400: #b09ba5;
+  --slate-500: #8a7381;
+  --slate-600: #6c5563;
+  --slate-700: #523d4a;
+  --slate-800: #3a2534;
+  --slate-900: #2b1426;
+  --slate-950: #1d0b19;
+  --sky-50: #fbf2f7;
+  --sky-100: #f6e4ef;
+  --sky-200: #ebc9de;
+  --sky-600: #8a2f78;
+  --sky-700: #74265f;
+  --sky-800: #5e1f50;
+  --sky-900: #4a1840;
+  --sky-950: #2e0e28;
+  --red-50: #fdf0ef;
+  --red-200: #f6c9c6;
+  --red-600: #d23b3b;
+  --red-700: #b02a2a;
+  --red-800: #8f2222;
+  --red-900: #721c1c;
+  --amber-50: #fff8ea;
+  --amber-200: #fde3a7;
+  --amber-500: #f59e0b;
+  --amber-600: #d97706;
+  --amber-700: #b45309;
+  --amber-800: #92400e;
+  --amber-900: #78350f;
+  --emerald-50: #ecf8f1;
+  --emerald-200: #b5e3c8;
+  --emerald-600: #13965f;
+  --emerald-900: #0b4a31;
+  --toast-bg: #2b1426;
+  --toast-fg: #fdf6f9;
+  --toast-muted: #cdb8c5;
+  --toast-success: #7fdaa5;
+  --toast-error: #ff9d8a;
+  --toast-warning: #f7c873;
+  --toast-info: #f9b296;
+}
+
+.dark {
+  color-scheme: dark;
+  --ink: #f7eaf1;
+  --brand: #f4a585;
+  --brand-soft: #f7bca4;
+  --brand-deep: #160a14;
+  --brand-foreground: #2a0d22;
+  --iris: #f9b296;
+  --iris-light: #fcd3c2;
+  --iris-strong: #e49ac9;
+  --iris-soft: #2f1530;
+  --canvas: #160a14;
+  --canvas-deep: #22121f;
+  --sidebar: #1f0c1b;
+  --sidebar-from: #2a1026;
+  --sidebar-to: #170914;
+  --sidebar-fg: #f7e9f1;
+  --sidebar-muted: #c2a6ba;
+  --sidebar-active: rgba(255, 255, 255, 0.08);
+  --sidebar-border: rgba(255, 255, 255, 0.06);
+  --background: #160a14;
+  --foreground: #f7eaf1;
+  --card: #1e101b;
+  --card-foreground: #f7eaf1;
+  --popover: #261523;
+  --popover-foreground: #f7eaf1;
+  --primary: #f4a585;
+  --primary-foreground: #2a0d22;
+  --secondary: #2a1726;
+  --secondary-foreground: #f7eaf1;
+  --muted: #26141f;
+  --muted-foreground: #b39aa9;
+  --accent: #2f1530;
+  --accent-foreground: #f7eaf1;
+  --destructive: #f87171;
+  --destructive-foreground: #1a0606;
+  --border: #33202f;
+  --input: #432b3d;
+  --ring: #e49ac9;
+  --coral: #f4a585;
+  --coral-soft: #3a1c1a;
+  --coral-text: #f7b99f;
+  --sage: #7cc196;
+  --sage-soft: #142a1e;
+  --sage-text: #9fd6b3;
+  --lilac: #c9a3ea;
+  --lilac-soft: #2a1838;
+  --lilac-text: #d9bdf2;
+  /* Stepped for the dark surface (OKLCH L 0.48–0.70), validated with the dataviz palette checks */
+  --series-1: #b45aa1;
+  --series-2: #e8744a;
+  --series-3: #4a8be0;
+  --series-4: #2fa073;
+  --chart-grid: #2c1a28;
+  --chart-axis: #3d2738;
+  --chart-ink: #b39aa9;
+  --chart-track: #3a2536;
+  --chart-hover: rgba(255, 255, 255, 0.04);
+  --status-good: #34d399;
+  --status-good-text: #6ee7b7;
+  --status-good-soft: #0b2a20;
+  --status-warning: #fbbf24;
+  --status-warning-text: #fcd34d;
+  --status-warning-soft: #2b2108;
+  --status-serious: #fb923c;
+  --status-critical: #f87171;
+  --surface-from: #5a1d4f;
+  --surface-to: #2a0d26;
+  --surface-glow: rgba(244, 165, 133, 0.18);
+  --elev-card: 0 0 0 1px rgba(255, 255, 255, 0.02), 0 10px 30px -14px rgba(0, 0, 0, 0.6);
+  --shadow-pop: 0 0 0 1px #3a2536, 0 16px 40px -12px rgba(0, 0, 0, 0.7);
+  --slate-50: #1b0d18;
+  --slate-100: #26141f;
+  --slate-200: #33202f;
+  --slate-300: #4a3444;
+  --slate-400: #76606e;
+  --slate-500: #96808e;
+  --slate-600: #b39aa9;
+  --slate-700: #d2bfca;
+  --slate-800: #e8d9e1;
+  --slate-900: #f7eaf1;
+  --slate-950: #fdf6f9;
+  --sky-50: #2a1228;
+  --sky-100: #2f1530;
+  --sky-200: #4e2549;
+  --sky-600: #e49ac9;
+  --sky-700: #edb4d8;
+  --sky-800: #f4cde5;
+  --sky-900: #fae4f1;
+  --sky-950: #fdf2f8;
+  --red-50: #2a0f12;
+  --red-200: #5b1f26;
+  --red-600: #f87171;
+  --red-700: #fca5a5;
+  --red-800: #fecaca;
+  --red-900: #fee2e2;
+  --amber-50: #2a1f08;
+  --amber-200: #5c4310;
+  --amber-500: #fbbf24;
+  --amber-600: #fbbf24;
+  --amber-700: #fcd34d;
+  --amber-800: #fde68a;
+  --amber-900: #fef3c7;
+  --emerald-50: #06261d;
+  --emerald-200: #0f4d3a;
+  --emerald-600: #34d399;
+  --emerald-900: #d1fae5;
+  --toast-bg: #fbf1f5;
+  --toast-fg: #2b1426;
+  --toast-muted: #6f5868;
+  --toast-success: #15824f;
+  --toast-error: #c2412d;
+  --toast-warning: #a85f08;
+  --toast-info: #8a2f78;
+}
+
+@theme inline {
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Manrope Variable', 'Geist Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
+  --font-poster: 'Archivo Variable', 'Manrope Variable', ui-sans-serif, system-ui, sans-serif;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
+  --shadow-card: var(--elev-card);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-brand: var(--brand);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-deep: var(--brand-deep);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-ink: var(--ink);
+  --color-iris: var(--iris);
+  --color-iris-light: var(--iris-light);
+  --color-iris-strong: var(--iris-strong);
+  --color-iris-soft: var(--iris-soft);
+  --color-canvas: var(--canvas);
+  --color-canvas-deep: var(--canvas-deep);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-fg: var(--sidebar-fg);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-active: var(--sidebar-active);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-coral: var(--coral);
+  --color-coral-soft: var(--coral-soft);
+  --color-coral-text: var(--coral-text);
+  --color-sage: var(--sage);
+  --color-sage-soft: var(--sage-soft);
+  --color-sage-text: var(--sage-text);
+  --color-lilac: var(--lilac);
+  --color-lilac-soft: var(--lilac-soft);
+  --color-lilac-text: var(--lilac-text);
+  --color-series-1: var(--series-1);
+  --color-series-2: var(--series-2);
+  --color-series-3: var(--series-3);
+  --color-series-4: var(--series-4);
+  --color-good: var(--status-good);
+  --color-good-text: var(--status-good-text);
+  --color-good-soft: var(--status-good-soft);
+  --color-warning: var(--status-warning);
+  --color-warning-text: var(--status-warning-text);
+  --color-warning-soft: var(--status-warning-soft);
+  --color-serious: var(--status-serious);
+  --color-critical: var(--status-critical);
+  --color-slate-50: var(--slate-50);
+  --color-slate-100: var(--slate-100);
+  --color-slate-200: var(--slate-200);
+  --color-slate-300: var(--slate-300);
+  --color-slate-400: var(--slate-400);
+  --color-slate-500: var(--slate-500);
+  --color-slate-600: var(--slate-600);
+  --color-slate-700: var(--slate-700);
+  --color-slate-800: var(--slate-800);
+  --color-slate-900: var(--slate-900);
+  --color-slate-950: var(--slate-950);
+  --color-sky-50: var(--sky-50);
+  --color-sky-100: var(--sky-100);
+  --color-sky-200: var(--sky-200);
+  --color-sky-600: var(--sky-600);
+  --color-sky-700: var(--sky-700);
+  --color-sky-800: var(--sky-800);
+  --color-sky-900: var(--sky-900);
+  --color-sky-950: var(--sky-950);
+  --color-red-50: var(--red-50);
+  --color-red-200: var(--red-200);
+  --color-red-600: var(--red-600);
+  --color-red-700: var(--red-700);
+  --color-red-800: var(--red-800);
+  --color-red-900: var(--red-900);
+  --color-amber-50: var(--amber-50);
+  --color-amber-200: var(--amber-200);
+  --color-amber-500: var(--amber-500);
+  --color-amber-600: var(--amber-600);
+  --color-amber-700: var(--amber-700);
+  --color-amber-800: var(--amber-800);
+  --color-amber-900: var(--amber-900);
+  --color-emerald-50: var(--emerald-50);
+  --color-emerald-200: var(--emerald-200);
+  --color-emerald-600: var(--emerald-600);
+  --color-emerald-900: var(--emerald-900);
+}
+
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+    font-size: 14px;
+    line-height: 1.5;
+    font-feature-settings: 'cv11', 'ss01';
+    text-rendering: optimizeLegibility;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--iris-strong) 22%, transparent);
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  /* Display figures: headline money values — same family, tight, proportional digits
+     (tabular digits make a large standalone number look loose; they're for aligned columns only) */
+  .figure,
+  .figure .tabular {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-variant-numeric: proportional-nums lining-nums;
+    letter-spacing: -0.03em;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* Safe-area padding for the mobile bottom navigation in installed PWAs */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+@layer components {
+/* Statement surface — used once per screen at most (dashboard salary card, auth panel).
+   Deep plum gradient with a soft coral glow; text on it is white in both themes. */
+.brand-surface {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(135deg, var(--surface-from) 0%, var(--surface-to) 100%);
+  color: #ffffff;
+  box-shadow: 0 8px 18px -12px color-mix(in srgb, var(--surface-to) 45%, transparent);
+}
+.brand-surface::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  right: -18%;
+  top: -30%;
+  width: 70%;
+  aspect-ratio: 1;
+  border-radius: 9999px;
+  background: radial-gradient(circle, var(--surface-glow) 0%, transparent 68%);
+  pointer-events: none;
+}
+.brand-surface::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  right: -8%;
+  bottom: -45%;
+  width: 55%;
+  aspect-ratio: 1;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.05);
+  pointer-events: none;
+}
+.dark .brand-surface {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+/* Sidebar: deep plum panel, inset from the window edge on desktop */
+.sidebar-surface {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--sidebar-from) 0%, var(--sidebar-to) 100%);
+  color: var(--sidebar-fg);
+}
+.sidebar-surface::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  left: -30%;
+  bottom: -14%;
+  width: 160%;
+  height: 28%;
+  border-radius: 50% 50% 0 0;
+  background: rgba(255, 255, 255, 0.04);
+  pointer-events: none;
+}
+
+/* Pastel feature cards (savings goal, key insight, AI promo) */
+.tint-sage {
+  background: linear-gradient(135deg, var(--sage-soft) 0%, color-mix(in srgb, var(--sage-soft) 55%, var(--card)) 100%);
+}
+.tint-coral {
+  background: linear-gradient(135deg, var(--coral-soft) 0%, color-mix(in srgb, var(--coral-soft) 50%, var(--card)) 100%);
+}
+.tint-lilac {
+  background: linear-gradient(135deg, var(--lilac-soft) 0%, color-mix(in srgb, var(--lilac-soft) 50%, var(--card)) 100%);
+}
+}
+
+/* ───────── Landing page: poster type, grid stage, marquees ───────── */
+
+/* Heavy condensed uppercase display type for the landing page */
+.poster {
+  font-family: var(--font-poster);
+  font-weight: 900;
+  font-stretch: 76%;
+  text-transform: uppercase;
+  letter-spacing: -0.012em;
+  word-spacing: 0.1em;
+  line-height: 0.9;
+  font-variation-settings: normal;
+}
+
+/* Blueprint grid behind the hero, fading out toward the edges */
+.grid-stage {
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--border) 55%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--border) 55%, transparent) 1px, transparent 1px);
+  background-size: 72px 72px;
+  background-position: -1px -1px;
+  mask-image: radial-gradient(120% 90% at 30% 30%, #000 45%, transparent 100%);
+}
+
+.cta-glow {
+  box-shadow: 0 18px 48px -14px color-mix(in srgb, var(--brand) 85%, transparent);
+}
+
+@keyframes marquee-y {
+  to {
+    transform: translateY(-50%);
+  }
+}
+.marquee-y {
+  animation: marquee-y var(--marquee-duration, 48s) linear infinite;
+}
+.marquee-pause:hover .marquee-y,
+.marquee-pause:focus-within .marquee-y {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .marquee-y {
+    animation: none;
+  }
+}
+
+/* Toasts (sonner): an ink card at the top right, under the top-bar buttons. Close button sits inside. */
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] {
+  background: var(--toast-bg);
+  color: var(--toast-fg);
+  border: 0;
+  border-radius: 14px;
+  padding: 12px 40px 12px 14px;
+  gap: 10px;
+  box-shadow: 0 12px 32px -10px rgba(43, 20, 38, 0.45);
+  font-size: 13.5px;
+}
+[data-sonner-toaster] [data-sonner-toast] [data-title] {
+  font-weight: 500;
+}
+[data-sonner-toaster] [data-sonner-toast] [data-description] {
+  color: var(--toast-muted);
+}
+[data-sonner-toaster] [data-sonner-toast][data-type='success'] [data-icon] {
+  color: var(--toast-success);
+}
+[data-sonner-toaster] [data-sonner-toast][data-type='error'] [data-icon] {
+  color: var(--toast-error);
+}
+[data-sonner-toaster] [data-sonner-toast][data-type='warning'] [data-icon] {
+  color: var(--toast-warning);
+}
+[data-sonner-toaster] [data-sonner-toast][data-type='info'] [data-icon] {
+  color: var(--toast-info);
+}
+[data-sonner-toaster] [data-sonner-toast] [data-close-button],
+[data-sonner-toaster][data-sonner-theme] [data-sonner-toast] [data-close-button] {
+  left: auto;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 24px;
+  height: 24px;
+  background: transparent;
+  border: 0;
+  color: var(--toast-muted);
+}
+[data-sonner-toaster] [data-sonner-toast] [data-close-button]:hover,
+[data-sonner-toaster][data-sonner-theme] [data-sonner-toast] [data-close-button]:hover {
+  background: color-mix(in srgb, var(--toast-fg) 12%, transparent);
+  color: var(--toast-fg);
+}
+[data-sonner-toaster] [data-sonner-toast] [data-button] {
+  background: var(--toast-fg);
+  color: var(--toast-bg);
+  border-radius: 999px;
+}
+
+/* ───────────── Landing page: "payday payslip" paper look (scoped to .paper-site) ───────────── */
+.paper-site {
+  --paper: #f6ede5;
+  --paper-deep: #ecdfd4;
+  --receipt: #fffaf5;
+  --ink: #2b1426;
+  --ink-soft: #6f5868;
+  --rule: rgba(43, 20, 38, 0.18);
+  --plum: #5e1f50;
+  --on-plum: #fdf6f9;
+  --stamp: #b8432c;
+  --pen: #8a2f78;
+  --sage-ink: #2c7650;
+  --font-type: 'Special Elite', 'Courier Prime', 'Courier New', ui-monospace, monospace;
+  --font-mono-type: 'Courier Prime', 'Courier New', ui-monospace, monospace;
+  --font-hand: 'Caveat Variable', 'Caveat', 'Segoe Script', cursive;
+  background-color: var(--paper);
+  /* fine linen weave */
+  background-image:
+    repeating-linear-gradient(0deg, rgba(43, 20, 38, 0.028) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgba(43, 20, 38, 0.022) 0 1px, transparent 1px 3px);
+  color: var(--ink);
+}
+.dark .paper-site,
+.paper-site.dark {
+  --paper: #1b0f19;
+  --paper-deep: #241521;
+  --receipt: #2a1827;
+  --ink: #f7eaf1;
+  --ink-soft: #b9a1af;
+  --rule: rgba(247, 234, 241, 0.16);
+  --plum: #f4a585;
+  --on-plum: #2a0d22;
+  --stamp: #ff9d8a;
+  --pen: #e9a6d3;
+  --sage-ink: #86d9a8;
+  background-image:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.02) 0 1px, transparent 1px 3px);
+}
+.font-type {
+  font-family: var(--font-type);
+}
+.font-mono-type {
+  font-family: var(--font-mono-type);
+}
+.font-hand {
+  font-family: var(--font-hand);
+}
+/* Torn-receipt zig-zag on the top and bottom edges. Put the shadow on a wrapper (filter: drop-shadow). */
+.receipt-edges {
+  --tooth: 14px;
+  mask:
+    conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / var(--tooth) 51% repeat-x,
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / var(--tooth) 51% repeat-x;
+}
+.receipt-paper {
+  background-color: var(--receipt);
+  background-image: repeating-linear-gradient(0deg, rgba(43, 20, 38, 0.02) 0 1px, transparent 1px 4px);
+}
+/* Rubber stamp: double border, slightly faded ink. */
+.stamp {
+  border: 2px solid currentColor;
+  outline: 1px solid currentColor;
+  outline-offset: 2px;
+  font-family: var(--font-mono-type);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.92;
+}
+/* Retro offset shadow for buttons and boxes. */
+.hard-shadow {
+  box-shadow: 4px 4px 0 0 var(--ink);
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+.hard-shadow:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 5px 5px 0 0 var(--ink);
+}
+.hard-shadow:active {
+  transform: translate(3px, 3px);
+  box-shadow: 1px 1px 0 0 var(--ink);
+}
+/* Dotted leader between a receipt label and its amount. */
+.leader {
+  flex: 1;
+  min-width: 1rem;
+  border-bottom: 2px dotted var(--rule);
+  transform: translateY(-0.3em);
+}
+.paper-tape {
+  background: color-mix(in srgb, var(--paper-deep) 80%, transparent);
+  box-shadow: 0 1px 2px rgba(43, 20, 38, 0.12);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hard-shadow,
+  .hard-shadow:hover,
+  .hard-shadow:active {
+    transition: none;
+    transform: none;
+  }
+}
+
+/* ── Brand wordmark: "Walletwi$e" ──
+ * Fraunces with its soft + wonky axes, heavy weight, tight tracking: distinct from the UI fonts so the name reads as a logo.
+ * The "$" stands in for the "s" and is always brand green. */
+:root {
+  --brand-green: #13965f;
+  --brand-green-on-plum: #5ee3a1;
+}
+.dark {
+  --brand-green: #34d399;
+}
+.wordmark {
+  display: inline-flex;
+  align-items: baseline;
+  font-family: 'Fraunces Variable', Georgia, serif;
+  font-weight: 800;
+  font-variation-settings: 'SOFT' 100, 'WONK' 1, 'opsz' 72;
+  letter-spacing: -0.025em;
+  line-height: 1;
+  white-space: nowrap;
+}
+.wordmark-dollar {
+  color: var(--brand-green);
+  font-family: 'Manrope Variable', ui-sans-serif, sans-serif;
+  font-weight: 800;
+  font-size: 0.92em;
+  margin: 0 0.01em 0 0.02em;
+  transform: translateY(0.02em);
+}
+.wordmark-light {
+  color: #fff;
+}
+.wordmark-light .wordmark-dollar {
+  color: var(--brand-green-on-plum);
+}

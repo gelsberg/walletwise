@@ -1,0 +1,726 @@
+// Walletwise database schema
+// Conventions:
+//  * All money columns are NUMERIC(14,2) (Prisma Decimal). Never floats.
+//  * Every financial record carries userId and a currency code (ISO 4217).
+//  * Monthly records carry (year, month) for fast, index-friendly period queries.
+//  * Historical data is preserved: budgets are versioned, records are soft-deleted
+//    or archived rather than overwritten where history matters.
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────── Enums ───────────────────────────────
+
+enum AuthTokenType {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+enum EmploymentStatus {
+  STUDENT
+  INTERN
+  SALARIED
+  SELF_EMPLOYED
+  FREELANCER
+  UNEMPLOYED
+  OTHER
+}
+
+enum AgeRange {
+  UNDER_18
+  AGE_18_21
+  AGE_22_25
+  AGE_26_30
+  AGE_31_35
+  AGE_36_PLUS
+}
+
+enum IncomeType {
+  SALARY
+  STIPEND
+  FREELANCE
+  BUSINESS
+  OTHER
+}
+
+enum SalaryStability {
+  STABLE
+  VARIABLE
+  IRREGULAR
+}
+
+enum LivingSituation {
+  WITH_FAMILY
+  INDEPENDENT
+  HOSTEL
+  SHARED
+}
+
+enum SpendingLevel {
+  LOW
+  MODERATE
+  HIGH
+}
+
+enum TransportMode {
+  WALK_CYCLE
+  PUBLIC_TRANSPORT
+  TWO_WHEELER
+  CAR
+  CAB_AUTO
+  MIXED
+}
+
+enum SalaryAmountBasis {
+  GROSS
+  TAKE_HOME
+}
+
+enum IncomeSourceType {
+  BONUS
+  FREELANCE
+  STIPEND
+  RENTAL
+  INTEREST
+  ALLOWANCE
+  OTHER
+}
+
+enum CommitmentKind {
+  FIXED // contractual / obligatory (rent, EMI, family support, subscriptions)
+  ESTIMATED // essential but variable living cost estimates (food, transport, utilities)
+}
+
+enum CommitmentType {
+  RENT
+  HOSTEL_FEES
+  FOOD
+  TRANSPORT
+  UTILITIES
+  MOBILE_INTERNET
+  EMI
+  FAMILY_SUPPORT
+  SUBSCRIPTION
+  INSURANCE
+  EDUCATION
+  OTHER
+}
+
+enum Frequency {
+  WEEKLY
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
+enum CategoryKind {
+  EXPENSE
+  SAVINGS
+  INVESTMENT
+}
+
+enum BudgetPlanStatus {
+  DRAFT
+  APPROVED
+}
+
+enum BudgetVersionStatus {
+  DRAFT
+  APPROVED
+  SUPERSEDED
+  DISCARDED
+}
+
+enum AllocationSource {
+  COMMITMENT
+  ENGINE
+  USER
+}
+
+enum TransactionType {
+  EXPENSE
+  REFUND
+}
+
+enum TransactionSource {
+  MANUAL
+  CSV_IMPORT
+  RECURRING
+}
+
+enum PaymentMethod {
+  UPI
+  CASH
+  DEBIT_CARD
+  CREDIT_CARD
+  BANK_TRANSFER
+  OTHER
+}
+
+enum GoalType {
+  EMERGENCY_FUND
+  EDUCATION
+  TRAVEL
+  VEHICLE
+  HOME
+  GADGET
+  LONG_TERM
+  CUSTOM
+}
+
+enum GoalStatus {
+  ACTIVE
+  COMPLETED
+  ARCHIVED
+}
+
+enum ContributionType {
+  CONTRIBUTION
+  WITHDRAWAL
+  /// Money saved before the goal was tracked. Counts toward the goal, never as a month's savings.
+  OPENING_BALANCE
+}
+
+enum InvestmentInstrument {
+  MUTUAL_FUND_SIP
+  PPF
+  EPF_VOLUNTARY
+  NPS
+  STOCKS
+  FIXED_DEPOSIT
+  RECURRING_DEPOSIT
+  GOLD
+  OTHER
+}
+
+enum NotificationType {
+  BUDGET_THRESHOLD
+  OVERSPENDING
+  GOAL_REMINDER
+  RECURRING_DUE
+  MONTH_END_REVIEW
+  MISSING_BUDGET
+  SYSTEM
+}
+
+enum NotificationSeverity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+enum AssistantRole {
+  USER
+  ASSISTANT
+}
+
+enum FeedbackArea {
+  BUDGET
+  EXPENSES
+  GOALS_INVESTMENTS
+  REPORTS
+  ASSISTANT
+  DESIGN
+  OTHER
+}
+
+enum YearBasis {
+  CALENDAR
+  INDIAN_FY
+}
+
+// ─────────────────────────────── Identity ───────────────────────────────
+
+model User {
+  id                    String    @id @default(uuid()) @db.Uuid
+  email                 String    @unique
+  passwordHash          String
+  name                  String
+  emailVerifiedAt       DateTime?
+  onboardingCompletedAt DateTime?
+  lastLoginAt           DateTime?
+  /// Last time the "what would you like us to improve?" prompt was answered or dismissed.
+  feedbackPromptedAt    DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  profile                 UserProfile?
+  preference              UserPreference?
+  sessions                Session[]
+  authTokens              AuthToken[]
+  salaryRecords           SalaryRecord[]
+  incomeSources           IncomeSource[]
+  commitments             Commitment[]
+  categories              Category[]
+  budgetPlans             BudgetPlan[]
+  transactions            Transaction[]
+  recurringTransactions   RecurringTransaction[]
+  savingsGoals            SavingsGoal[]
+  goalContributions       GoalContribution[]
+  investmentContributions InvestmentContribution[]
+  notifications           Notification[]
+  conversations           AssistantConversation[]
+  auditLogs               AuditLog[]
+  feedback                Feedback[]
+}
+
+model Session {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  tokenHash  String   @unique
+  csrfToken  String
+  userAgent  String?
+  expiresAt  DateTime
+  lastUsedAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model AuthToken {
+  id        String        @id @default(uuid()) @db.Uuid
+  userId    String        @db.Uuid
+  type      AuthTokenType
+  tokenHash String        @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime      @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+}
+
+model UserProfile {
+  id               String            @id @default(uuid()) @db.Uuid
+  userId           String            @unique @db.Uuid
+  ageRange         AgeRange?
+  employmentStatus EmploymentStatus?
+  occupation       String?
+  city             String?
+  country          String            @default("IN") @db.Char(2)
+  incomeType       IncomeType?
+  salaryPayDay     Int? // day of month (1-31)
+  salaryStability  SalaryStability?
+  livingSituation  LivingSituation?
+  foodSpending     SpendingLevel?
+  eatsOutOften     Boolean?
+  entertainment    SpendingLevel?
+  shopping         SpendingLevel?
+  transportMode    TransportMode?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UserPreference {
+  id                     String    @id @default(uuid()) @db.Uuid
+  userId                 String    @unique @db.Uuid
+  currency               String    @default("INR") @db.Char(3)
+  locale                 String    @default("en-IN")
+  timezone               String    @default("Asia/Kolkata")
+  yearBasis              YearBasis @default(CALENDAR)
+  // AI privacy controls
+  aiEnabled              Boolean   @default(true)
+  aiIncludeDescriptions  Boolean   @default(true)
+  aiStoreConversations   Boolean   @default(true)
+  // Notification controls
+  notifyBudgetThreshold  Boolean   @default(true)
+  budgetThresholdPercent Int       @default(80)
+  notifyOverspending     Boolean   @default(true)
+  notifyGoalReminders    Boolean   @default(true)
+  notifyRecurringDue     Boolean   @default(true)
+  notifyMonthEndReview   Boolean   @default(true)
+  notifyMissingBudget    Boolean   @default(true)
+  emailNotifications     Boolean   @default(false)
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ─────────────────────────────── Income ───────────────────────────────
+
+/// One record per user per month. Editing a month never touches other months.
+model SalaryRecord {
+  id              String            @id @default(uuid()) @db.Uuid
+  userId          String            @db.Uuid
+  year            Int
+  month           Int // 1-12
+  currency        String            @default("INR") @db.Char(3)
+  amountBasis     SalaryAmountBasis @default(TAKE_HOME)
+  grossAmount     Decimal?          @db.Decimal(14, 2)
+  takeHomeAmount  Decimal           @db.Decimal(14, 2)
+  payDate         DateTime?         @db.Date
+  notes           String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  incomeSources IncomeSource[]
+
+  @@unique([userId, year, month])
+  @@index([userId, year])
+}
+
+/// Additional income for a specific month (bonus, freelance, stipend...).
+model IncomeSource {
+  id             String           @id @default(uuid()) @db.Uuid
+  userId         String           @db.Uuid
+  salaryRecordId String           @db.Uuid
+  type           IncomeSourceType
+  name           String
+  amount         Decimal          @db.Decimal(14, 2)
+  currency       String           @default("INR") @db.Char(3)
+  isRecurring    Boolean          @default(false)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  salaryRecord SalaryRecord @relation(fields: [salaryRecordId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([salaryRecordId])
+}
+
+// ─────────────────────────────── Commitments & categories ───────────────────────────────
+
+model Commitment {
+  id         String         @id @default(uuid()) @db.Uuid
+  userId     String         @db.Uuid
+  categoryId String         @db.Uuid
+  name       String
+  kind       CommitmentKind @default(FIXED)
+  type       CommitmentType
+  amount     Decimal        @db.Decimal(14, 2)
+  currency   String         @default("INR") @db.Char(3)
+  frequency  Frequency      @default(MONTHLY)
+  dueDay     Int?
+  startDate  DateTime?      @db.Date
+  endDate    DateTime?      @db.Date
+  notes      String?
+  archivedAt DateTime?
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id])
+
+  @@index([userId, archivedAt])
+}
+
+/// System categories have userId = null and are shared read-only.
+model Category {
+  id          String       @id @default(uuid()) @db.Uuid
+  userId      String?      @db.Uuid
+  slug        String
+  name        String
+  kind        CategoryKind
+  icon        String       @default("circle")
+  color       String       @default("#64748b")
+  isEssential Boolean      @default(false)
+  sortOrder   Int          @default(100)
+  archivedAt  DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  user                  User?                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  commitments           Commitment[]
+  allocations           BudgetAllocation[]
+  transactions          Transaction[]
+  recurringTransactions RecurringTransaction[]
+
+  @@unique([userId, slug])
+  @@index([userId])
+}
+
+// ─────────────────────────────── Budgets ───────────────────────────────
+
+/// One plan per user per month; content lives in immutable-once-approved versions.
+model BudgetPlan {
+  id                String           @id @default(uuid()) @db.Uuid
+  userId            String           @db.Uuid
+  year              Int
+  month             Int
+  currency          String           @default("INR") @db.Char(3)
+  status            BudgetPlanStatus @default(DRAFT)
+  approvedVersionId String?          @unique @db.Uuid
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  user            User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  versions        BudgetPlanVersion[] @relation("PlanVersions")
+  approvedVersion BudgetPlanVersion?  @relation("ApprovedVersion", fields: [approvedVersionId], references: [id])
+
+  @@unique([userId, year, month])
+  @@index([userId, year])
+}
+
+model BudgetPlanVersion {
+  id             String              @id @default(uuid()) @db.Uuid
+  budgetPlanId   String              @db.Uuid
+  versionNumber  Int
+  status         BudgetVersionStatus @default(DRAFT)
+  totalIncome    Decimal             @db.Decimal(14, 2)
+  totalAllocated Decimal             @db.Decimal(14, 2)
+  unallocated    Decimal             @db.Decimal(14, 2)
+  engineVersion  String
+  engineInputs   Json
+  warnings       Json                @default("[]")
+  note           String?
+  basedOnVersion Int?
+  approvedAt     DateTime?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  plan         BudgetPlan         @relation("PlanVersions", fields: [budgetPlanId], references: [id], onDelete: Cascade)
+  approvedPlan BudgetPlan?        @relation("ApprovedVersion")
+  allocations  BudgetAllocation[]
+
+  @@unique([budgetPlanId, versionNumber])
+  @@index([budgetPlanId, status])
+}
+
+model BudgetAllocation {
+  id              String           @id @default(uuid()) @db.Uuid
+  versionId       String           @db.Uuid
+  categoryId      String           @db.Uuid
+  savingsGoalId   String?          @db.Uuid
+  label           String
+  kind            CategoryKind
+  suggestedAmount Decimal?         @db.Decimal(14, 2)
+  amount          Decimal          @db.Decimal(14, 2)
+  isMandatory     Boolean          @default(false)
+  isSelected      Boolean          @default(true)
+  exclusionReason String?
+  source          AllocationSource
+  explanation     String?
+  sortOrder       Int              @default(0)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  version     BudgetPlanVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  category    Category          @relation(fields: [categoryId], references: [id])
+  savingsGoal SavingsGoal?      @relation(fields: [savingsGoalId], references: [id], onDelete: SetNull)
+
+  @@index([versionId])
+}
+
+// ─────────────────────────────── Spending ───────────────────────────────
+
+/// Consumption only. Savings and investments live in their own tables so the
+/// same money is never counted twice.
+model Transaction {
+  id                     String            @id @default(uuid()) @db.Uuid
+  userId                 String            @db.Uuid
+  categoryId             String            @db.Uuid
+  recurringTransactionId String?           @db.Uuid
+  type                   TransactionType   @default(EXPENSE)
+  source                 TransactionSource @default(MANUAL)
+  amount                 Decimal           @db.Decimal(14, 2)
+  currency               String            @default("INR") @db.Char(3)
+  date                   DateTime          @db.Date
+  year                   Int
+  month                  Int
+  description            String
+  merchant               String?
+  paymentMethod          PaymentMethod     @default(UPI)
+  isRecurring            Boolean           @default(false)
+  importHash             String?
+  deletedAt              DateTime?
+  createdAt              DateTime          @default(now())
+  updatedAt              DateTime          @updatedAt
+
+  user      User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category  Category              @relation(fields: [categoryId], references: [id])
+  recurring RecurringTransaction? @relation(fields: [recurringTransactionId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, importHash])
+  @@index([userId, year, month, deletedAt])
+  @@index([userId, date])
+  @@index([userId, categoryId])
+}
+
+model RecurringTransaction {
+  id            String        @id @default(uuid()) @db.Uuid
+  userId        String        @db.Uuid
+  categoryId    String        @db.Uuid
+  description   String
+  amount        Decimal       @db.Decimal(14, 2)
+  currency      String        @default("INR") @db.Char(3)
+  paymentMethod PaymentMethod @default(UPI)
+  frequency     Frequency     @default(MONTHLY)
+  nextDueDate   DateTime      @db.Date
+  active        Boolean       @default(true)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category     Category      @relation(fields: [categoryId], references: [id])
+  transactions Transaction[]
+
+  @@index([userId, active, nextDueDate])
+}
+
+// ─────────────────────────────── Savings & investments ───────────────────────────────
+
+model SavingsGoal {
+  id            String     @id @default(uuid()) @db.Uuid
+  userId        String     @db.Uuid
+  name          String
+  type          GoalType
+  targetAmount  Decimal    @db.Decimal(14, 2)
+  monthlyTarget Decimal?   @db.Decimal(14, 2)
+  currency      String     @default("INR") @db.Char(3)
+  targetDate    DateTime?  @db.Date
+  priority      Int        @default(3) // 1 = highest
+  status        GoalStatus @default(ACTIVE)
+  completedAt   DateTime?
+  notes         String?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  user          User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contributions GoalContribution[]
+  allocations   BudgetAllocation[]
+
+  @@index([userId, status])
+}
+
+/// Confirmed transfers into a goal. Only these count as actual savings.
+model GoalContribution {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @db.Uuid
+  goalId    String           @db.Uuid
+  type      ContributionType @default(CONTRIBUTION)
+  amount    Decimal          @db.Decimal(14, 2)
+  currency  String           @default("INR") @db.Char(3)
+  date      DateTime         @db.Date
+  year      Int
+  month     Int
+  note      String?
+  createdAt DateTime         @default(now())
+
+  user User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  goal SavingsGoal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+
+  @@index([userId, year, month])
+  @@index([goalId])
+}
+
+/// Confirmed investment contributions. Never counted as consumption.
+model InvestmentContribution {
+  id          String               @id @default(uuid()) @db.Uuid
+  userId      String               @db.Uuid
+  instrument  InvestmentInstrument
+  name        String
+  amount      Decimal              @db.Decimal(14, 2)
+  currency    String               @default("INR") @db.Char(3)
+  date        DateTime             @db.Date
+  year        Int
+  month       Int
+  note        String?
+  deletedAt   DateTime?
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, year, month, deletedAt])
+}
+
+// ─────────────────────────────── Notifications ───────────────────────────────
+
+model Notification {
+  id        String               @id @default(uuid()) @db.Uuid
+  userId    String               @db.Uuid
+  type      NotificationType
+  severity  NotificationSeverity @default(INFO)
+  title     String
+  body      String
+  link      String?
+  dedupeKey String
+  readAt    DateTime?
+  createdAt DateTime             @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, readAt, createdAt])
+}
+
+// ─────────────────────────────── Assistant ───────────────────────────────
+
+model AssistantConversation {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  title     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user     User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages AssistantMessage[]
+
+  @@index([userId, updatedAt])
+}
+
+model AssistantMessage {
+  id             String        @id @default(uuid()) @db.Uuid
+  conversationId String        @db.Uuid
+  role           AssistantRole
+  content        String
+  toolsUsed      String[]      @default([])
+  mode           String        @default("ai") // "ai" | "basic"
+  createdAt      DateTime      @default(now())
+
+  conversation AssistantConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+}
+
+// ─────────────────────────────── Product feedback ───────────────────────────────
+
+/// "What would you like us to improve?" answers from signed-in users.
+model Feedback {
+  id        String        @id @default(uuid()) @db.Uuid
+  userId    String        @db.Uuid
+  area      FeedbackArea?
+  message   String
+  /// App path the user was on when they wrote it (e.g. "/budget"), for context.
+  page      String?
+  createdAt DateTime      @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+}
+
+// ─────────────────────────────── Audit ───────────────────────────────
+
+/// Security / financial-change audit trail. Never store raw amounts or secrets in metadata.
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String?  @db.Uuid
+  action     String
+  entityType String?
+  entityId   String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([action])
+}

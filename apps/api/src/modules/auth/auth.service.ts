@@ -1,0 +1,193 @@
+import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { AuthTokenType } from '@prisma/client';
+import type { Response } from 'express';
+import { AuditService } from '../../audit/audit.service';
+import { AppConfig } from '../../config/app-config.service';
+import type { AuthUser } from '../../common/types';
+import { hashToken, randomToken } from '../../common/utils/crypto';
+import { MailService } from '../../mail/mail.service';
+import { PrismaService } from '../../prisma/prisma.service';
+import { PublicUser, toPublicUser } from '../users/user-view';
+import { ChangePasswordDto, LoginDto, RegisterDto, ResetPasswordDto } from './dto/auth.dto';
+import { PasswordService } from './password.service';
+import { SessionService } from './session.service';
+
+const TOKEN_TTL: Record<AuthTokenType, number> = {
+  EMAIL_VERIFICATION: 48 * 60 * 60 * 1000,
+  PASSWORD_RESET: 60 * 60 * 1000,
+};
+
+export interface AuthResult {
+  user: PublicUser;
+  csrfToken: string;
+}
+
+@Injectable()
+export class AuthService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly passwords: PasswordService,
+    private readonly sessions: SessionService,
+    private readonly mail: MailService,
+    private readonly audit: AuditService,
+    private readonly config: AppConfig,
+  ) {}
+
+  async register(dto: RegisterDto, userAgent: string | undefined, res: Response): Promise<AuthResult> {
+    const existing = await this.prisma.user.findUnique({ where: { email: dto.email } });
+    if (existing) throw new ConflictException('An account with this email already exists');
+
+    const passwordHash = await this.passwords.hash(dto.password);
+    const user = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.user.create({
+        data: {
+          email: dto.email,
+          name: dto.name,
+          passwordHash,
+          profile: { create: {} },
+          preference: { create: {} },
+        },
+        include: { preference: true },
+      });
+      await this.audit.log('auth.register', created.id, undefined, undefined, tx);
+      return created;
+    });
+
+    await this.sendVerificationEmail(user.id, user.email, user.name);
+    const { csrfToken } = await this.sessions.create(user.id, userAgent, res);
+    return { user: toPublicUser(user), csrfToken };
+  }
+
+  async login(dto: LoginDto, userAgent: string | undefined, res: Response): Promise<AuthResult> {
+    const user = await this.prisma.user.findUnique({ where: { email: dto.email }, include: { preference: true } });
+    if (!user) {
+      await this.passwords.verifyDummy(dto.password);
+      throw new UnauthorizedException('Incorrect email or password');
+    }
+    const valid = await this.passwords.verify(user.passwordHash, dto.password);
+    if (!valid) {
+      await this.audit.log('auth.login_failed', user.id);
+      throw new UnauthorizedException('Incorrect email or password');
+    }
+    await this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+    await this.audit.log('auth.login', user.id);
+    const { csrfToken } = await this.sessions.create(user.id, userAgent, res);
+    return { user: toPublicUser(user), csrfToken };
+  }
+
+  async logout(authUser: AuthUser, res: Response): Promise<void> {
+    await this.sessions.destroy(authUser.sessionId, res);
+    await this.audit.log('auth.logout', authUser.id);
+  }
+
+  async me(authUser: AuthUser): Promise<AuthResult> {
+    const user = await this.prisma.user.findUniqueOrThrow({
+      where: { id: authUser.id },
+      include: { preference: true },
+    });
+    return { user: toPublicUser(user), csrfToken: authUser.csrfToken };
+  }
+
+  async forgotPassword(email: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({ where: { email } });
+    // Always respond identically whether or not the account exists.
+    if (!user) return;
+    const token = await this.issueToken(user.id, 'PASSWORD_RESET');
+    const link = `${this.config.get('WEB_APP_URL')}/reset-password?token=${encodeURIComponent(token)}`;
+    await this.mail.send({
+      to: user.email,
+      subject: 'Reset your Walletwise password',
+      text: `Hi ${user.name},\n\nUse the link below to reset your password. It expires in 1 hour.\n\n${link}\n\nIf you did not request this, you can ignore this email.`,
+    });
+    await this.audit.log('auth.password_reset_requested', user.id);
+  }
+
+  async resetPassword(dto: ResetPasswordDto): Promise<void> {
+    const record = await this.consumeToken(dto.token, 'PASSWORD_RESET');
+    const passwordHash = await this.passwords.hash(dto.password);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id: record.userId }, data: { passwordHash } });
+      // A password reset signs out every existing session.
+      await tx.session.deleteMany({ where: { userId: record.userId } });
+      await this.audit.log('auth.password_reset', record.userId, undefined, undefined, tx);
+    });
+  }
+
+  async verifyEmail(token: string): Promise<void> {
+    const record = await this.consumeToken(token, 'EMAIL_VERIFICATION');
+    await this.prisma.user.update({ where: { id: record.userId }, data: { emailVerifiedAt: new Date() } });
+    await this.audit.log('auth.email_verified', record.userId);
+  }
+
+  async resendVerification(authUser: AuthUser): Promise<void> {
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: authUser.id } });
+    if (user.emailVerifiedAt) throw new BadRequestException('Your email is already verified');
+    await this.sendVerificationEmail(user.id, user.email, user.name);
+  }
+
+  async changePassword(authUser: AuthUser, dto: ChangePasswordDto): Promise<void> {
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: authUser.id } });
+    if (!(await this.passwords.verify(user.passwordHash, dto.currentPassword))) {
+      throw new BadRequestException('Current password is incorrect');
+    }
+    const passwordHash = await this.passwords.hash(dto.newPassword);
+    await this.prisma.user.update({ where: { id: user.id }, data: { passwordHash } });
+    await this.sessions.destroyAllForUser(user.id, authUser.sessionId);
+    await this.audit.log('auth.password_changed', user.id);
+  }
+
+  async listSessions(authUser: AuthUser) {
+    const sessions = await this.prisma.session.findMany({
+      where: { userId: authUser.id, expiresAt: { gt: new Date() } },
+      orderBy: { lastUsedAt: 'desc' },
+      select: { id: true, userAgent: true, createdAt: true, lastUsedAt: true, expiresAt: true },
+    });
+    return sessions.map((s) => ({ ...s, current: s.id === authUser.sessionId }));
+  }
+
+  async revokeSession(authUser: AuthUser, sessionId: string): Promise<void> {
+    await this.prisma.session.deleteMany({ where: { id: sessionId, userId: authUser.id } });
+  }
+
+  private async sendVerificationEmail(userId: string, email: string, name: string): Promise<void> {
+    const token = await this.issueToken(userId, 'EMAIL_VERIFICATION');
+    const link = `${this.config.get('WEB_APP_URL')}/verify-email?token=${encodeURIComponent(token)}`;
+    await this.mail.send({
+      to: email,
+      subject: 'Verify your Walletwise email',
+      text: `Hi ${name},\n\nWelcome to Walletwise! Please confirm your email address:\n\n${link}\n\nThis link expires in 48 hours.`,
+    });
+  }
+
+  private async issueToken(userId: string, type: AuthTokenType): Promise<string> {
+    const token = randomToken();
+    await this.prisma.$transaction([
+      // Only the newest token of each type is valid.
+      this.prisma.authToken.deleteMany({ where: { userId, type, usedAt: null } }),
+      this.prisma.authToken.create({
+        data: {
+          userId,
+          type,
+          tokenHash: hashToken(token, this.config.get('SESSION_SECRET')),
+          expiresAt: new Date(Date.now() + TOKEN_TTL[type]),
+        },
+      }),
+    ]);
+    return token;
+  }
+
+  private async consumeToken(token: string, type: AuthTokenType) {
+    const tokenHash = hashToken(token, this.config.get('SESSION_SECRET'));
+    const record = await this.prisma.authToken.findUnique({ where: { tokenHash } });
+    if (!record || record.type !== type || record.usedAt || record.expiresAt <= new Date()) {
+      throw new BadRequestException('This link is invalid or has expired');
+    }
+    // Atomic single-use: only one concurrent request can flip usedAt.
+    const updated = await this.prisma.authToken.updateMany({
+      where: { id: record.id, usedAt: null },
+      data: { usedAt: new Date() },
+    });
+    if (updated.count !== 1) throw new BadRequestException('This link is invalid or has expired');
+    return record;
+  }
+}

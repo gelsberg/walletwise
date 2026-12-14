@@ -1,0 +1,23 @@
+# Development database only. Run the API and web app locally with npm.
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: salarywise-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: salarywise
+      POSTGRES_PASSWORD: salarywise_dev_password
+      POSTGRES_DB: salarywise
+    ports:
+      - "5433:5432"
+    volumes:
+      - salarywise_pgdata:/var/lib/postgresql/data
+      - ./scripts/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U salarywise -d salarywise"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  salarywise_pgdata:

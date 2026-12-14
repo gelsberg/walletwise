@@ -1,0 +1,72 @@
+import { screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { QuickAddProvider } from '@/components/layout/quick-add';
+import { DashboardPage } from '@/features/dashboard/dashboard-page';
+import type { Dashboard, MonthSnapshot } from '@/lib/types';
+import { demoUser, mockApi, renderWithProviders } from '@/test/utils';
+
+const snapshot: MonthSnapshot = {
+  year: 2026,
+  month: 12,
+  label: 'December 2026',
+  currency: 'INR',
+  elapsedFraction: 0.1,
+  income: { recorded: true, salaryRecordId: 's1', takeHome: '33000.00', additional: '0.00', total: '33000.00' },
+  budget: { status: 'APPROVED', planId: 'p1', approvedVersionId: 'v1', approvedVersionNumber: 1, approvedAt: '2026-12-01', hasDraft: false, totalIncomeAtApproval: '33000.00', unallocated: '4000.00' },
+  totals: {
+    plannedTotal: '29000.00', plannedExpenses: '20000.00', actualExpenses: '21500.00', remainingExpenseBudget: '-1500.00',
+    plannedSavings: '6000.00', actualSavings: '2000.00', plannedInvestments: '3000.00', actualInvestments: '0.00',
+    leftInAccount: '9500.00', savingsRatePercent: 6.1, transactionCount: 4,
+  },
+  categories: [
+    { categoryId: 'c1', name: 'Shopping & Personal', slug: 'shopping', icon: 'shopping-bag', color: '#000', planned: '1500.00', actual: '1800.00', remaining: '-300.00', percentUsed: 120, status: 'over', transactionCount: 2 },
+  ],
+  savings: [],
+  investments: [],
+  health: { status: 'AT_RISK', score: 40, label: 'Off track', reasons: ['Total spending is above your approved expense budget.'] },
+};
+
+const emptyTrend: Dashboard['trend'] = [];
+
+function routes(dashboard: Partial<Dashboard>) {
+  return {
+    'GET /auth/me': demoUser,
+    'GET /analytics/dashboard': { period: { year: 2026, month: 12, label: 'December 2026' }, isNewUser: false, snapshot, trend: emptyTrend, categories: [], goals: [], goalTotals: { target: '0', saved: '0', activeCount: 0 }, recentTransactions: [], ...dashboard },
+    'GET /assistant/insights': { month: 'December 2026', unusualSpending: [], newSpendingCategories: [], largestExpenses: [], historyAvailable: false },
+    'GET /analytics/monthly': { label: 'Dec 2026', months: 1, totals: { income: '0', expenses: '0', plannedExpenses: '0', savings: '0', investments: '0', leftInAccount: '0', savingsRatePercent: 0, averageMonthlyExpenses: '0', monthsWithData: 0 }, comparison: { previousLabel: '', income: null, expenses: null, savings: null, investments: null } },
+    'GET /analytics/trends': { months: [] },
+    'GET /analytics/categories': { total: '0', items: [] },
+    'GET /categories': [],
+  };
+}
+
+describe('DashboardPage', () => {
+  it('shows a getting-started state for new users instead of fake numbers', async () => {
+    mockApi(routes({ isNewUser: true }));
+    renderWithProviders(<QuickAddProvider><DashboardPage /></QuickAddProvider>);
+    expect(await screen.findByText('Welcome to Walletwise')).toBeInTheDocument();
+    expect(screen.getByText(/nothing here is sample data/i)).toBeInTheDocument();
+    expect(screen.queryByText('Monthly income')).not.toBeInTheDocument();
+  });
+
+  it('renders server totals, overspending and health', async () => {
+    mockApi(routes({}));
+    renderWithProviders(<QuickAddProvider><DashboardPage /></QuickAddProvider>);
+    expect(await screen.findByText('₹33,000')).toBeInTheDocument();
+    // Overspending is the headline: the amount over, not a negative "left to spend".
+    expect(screen.getByText('Over your spending budget by')).toBeInTheDocument();
+    expect(screen.getByText('₹1,500')).toBeInTheDocument();
+    expect(screen.getAllByText('Off track').length).toBeGreaterThan(0);
+    // The over-budget category is listed first and says by how much.
+    expect(screen.getByText('Over budget by ₹300')).toBeInTheDocument();
+    expect(screen.getByText('1 needs attention · shown first')).toBeInTheDocument();
+    expect(screen.getByText('Unspent money, not counted as savings')).toBeInTheDocument();
+  });
+
+  it('shows an error state with retry when the API fails', async () => {
+    mockApi({ ...routes({}), 'GET /analytics/dashboard': () => new Response(JSON.stringify({ statusCode: 500, message: 'Something went wrong. Please try again.' }), { status: 500 }) });
+    renderWithProviders(<QuickAddProvider><DashboardPage /></QuickAddProvider>);
+    expect(await screen.findByText('Couldn’t load this', {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument();
+  });
+});

@@ -1,0 +1,33 @@
+# Render Blueprint — one free web service that runs the API and serves the web app.
+# Database: a free Neon Postgres (paste its connection string as DATABASE_URL when Render asks).
+# Render docs: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: walletwise
+    runtime: node
+    plan: free
+    autoDeploy: true
+    buildCommand: >-
+      npm ci --include=dev --no-audit --no-fund &&
+      npm run build -w apps/web &&
+      cd apps/api && npx prisma generate && npm run build
+    # Free plan has no pre-deploy step, so migrations run on start (idempotent).
+    startCommand: cd apps/api && npx prisma migrate deploy && node dist/main.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: WEB_DIST_DIR
+        value: ../web/dist
+      - key: DATABASE_URL
+        sync: false # entered in the Render dashboard; never committed
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: COOKIE_SAMESITE
+        value: lax
+      - key: OPENAI_API_KEY
+        sync: false # optional; leave blank for basic mode
