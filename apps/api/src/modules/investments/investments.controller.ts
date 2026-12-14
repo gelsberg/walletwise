@@ -3,6 +3,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../common/types';
 import { CreateInvestmentDto, ListInvestmentsQuery, UpdateInvestmentDto } from './investment.dto';
 import { InvestmentsService } from './investments.service';
+import { Idempotent } from '../../common/idempotency/idempotency';
 
 @Controller('investments')
 export class InvestmentsController {
@@ -14,6 +15,7 @@ export class InvestmentsController {
   }
 
   @Post()
+  @Idempotent()
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateInvestmentDto) {
     return this.investments.create(user.id, dto);
   }

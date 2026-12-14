@@ -365,6 +365,11 @@
   * {
     @apply border-border outline-ring/50;
   }
+  /* A grid without a column template gets one column that may shrink, so a wide table or long
+     number can't widen the whole page on phones. grid-cols-* utilities still override this. */
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
   html {
     -webkit-text-size-adjust: 100%;
   }

@@ -35,4 +35,21 @@ describe('ExpenseFormDialog', () => {
     const init = fetchMock.mock.calls.find(([, i]) => (i as RequestInit)?.method === 'POST')![1] as RequestInit;
     expect((init.headers as Record<string, string>)['X-CSRF-Token']).toBe('csrf-test-token');
   });
+
+  it('sends one idempotency key per form, so a double-click cannot create two expenses', async () => {
+    const { fetchMock } = mockApi({ ...routes, 'POST /transactions': { id: 't1' } });
+    renderWithProviders(<ExpenseFormDialog open onOpenChange={() => undefined} />);
+    await screen.findByRole('option', { name: 'Food & Groceries' });
+    await userEvent.type(screen.getByLabelText('Amount'), '300');
+    await userEvent.selectOptions(screen.getByLabelText('Category'), FOOD);
+    await userEvent.type(screen.getByLabelText('Description'), 'Lunch');
+    const button = screen.getByRole('button', { name: 'Add expense' });
+    await userEvent.dblClick(button);
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, i]) => (i as RequestInit)?.method === 'POST')).toBe(true));
+    const keys = fetchMock.mock.calls
+      .filter(([, i]) => (i as RequestInit)?.method === 'POST')
+      .map(([, i]) => ((i as RequestInit).headers as Record<string, string>)['Idempotency-Key']);
+    expect(keys[0]).toMatch(/^[A-Za-z0-9-]{8,}$/);
+    expect(new Set(keys).size).toBe(1);
+  });
 });

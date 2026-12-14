@@ -417,7 +417,8 @@ function DueRecurring() {
   const queryClient = useQueryClient();
   const list = useQuery({ queryKey: ['recurring'], queryFn: () => api<RecurringItem[]>('/recurring') });
   const log = useMutation({
-    mutationFn: (id: string) => api<Transaction>(`/recurring/${id}/log`, { method: 'POST', body: {} }),
+    // One key per item and due date: logging the same due payment twice returns the first record.
+    mutationFn: (r: RecurringItem) => api<Transaction>(`/recurring/${r.id}/log`, { method: 'POST', body: {}, idempotencyKey: `log-${r.id}-${r.nextDueDate}` }),
     onSuccess: async (t) => {
       toast.success(`Logged ${t.description} · ${formatMoney(t.amount)}`);
       await invalidateFinance(queryClient);
@@ -448,7 +449,7 @@ function DueRecurring() {
               </span>
             </span>
             <Amount value={r.amount} className="font-semibold" />
-            <Button size="sm" loading={log.isPending && log.variables === r.id} onClick={() => log.mutate(r.id)}>
+            <Button size="sm" loading={log.isPending && log.variables?.id === r.id} onClick={() => log.mutate(r)}>
               Log payment
             </Button>
             <Button size="sm" variant="ghost" loading={stop.isPending && stop.variables === r.id} onClick={() => stop.mutate(r.id)}>

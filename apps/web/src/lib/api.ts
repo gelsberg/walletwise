@@ -7,6 +7,8 @@
 const BASE_URL = (import.meta.env.VITE_API_URL as string | undefined)?.trim().replace(/\/$/, '') || '/api';
 
 let csrfToken = '';
+/** Long enough for a sleeping free-tier server to wake up (~50 s), short enough that nothing spins forever. */
+const REQUEST_TIMEOUT_MS = 60_000;
 export function setCsrfToken(token: string) {
   csrfToken = token;
 }
@@ -41,6 +43,8 @@ interface RequestOptions {
   body?: unknown;
   query?: Query;
   signal?: AbortSignal;
+  /** Sent as Idempotency-Key on create requests, so a double-submit or retry can't create a duplicate. */
+  idempotencyKey?: string;
 }
 
 export function buildUrl(path: string, query?: Query): string {
@@ -63,17 +67,25 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
     body = JSON.stringify(options.body);
   }
   if (method !== 'GET' && csrfToken) headers['X-CSRF-Token'] = csrfToken;
+  if (options.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey;
 
   let response: Response;
+  // Older browsers (e.g. iOS Safari < 17.4) lack these APIs: they simply get no time limit.
+  const canTimeout = typeof AbortSignal.timeout === 'function' && typeof AbortSignal.any === 'function';
+  const timeout = canTimeout ? AbortSignal.timeout(REQUEST_TIMEOUT_MS) : undefined;
   try {
     response = await fetch(buildUrl(path, options.query), {
       method,
       headers,
       body,
       credentials: 'include',
-      signal: options.signal,
+      signal: timeout && options.signal ? AbortSignal.any([options.signal, timeout]) : (timeout ?? options.signal),
     });
   } catch (error) {
+    if (timeout?.aborted) {
+      // Safe to retry: create requests carry an idempotency key, so a retry can't duplicate anything.
+      throw new ApiError(0, 'Walletwise is taking too long to respond. Please try again.');
+    }
     if ((error as Error).name === 'AbortError') throw error;
     throw new ApiError(0, 'Can’t reach Walletwise. Check your connection and try again.');
   }

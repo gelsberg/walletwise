@@ -295,7 +295,8 @@ function ShellInner() {
           </div>
           <div className="flex items-center justify-end gap-2 sm:flex-1 sm:basis-0">
             <ThemeToggle className="rounded-full border border-input bg-card shadow-card" />
-            <Button variant="ghost" size="icon" asChild aria-label="Settings" title="Settings" className="border border-input bg-card shadow-card">
+            {/* On phones Settings lives in the account menu; showing it here too crowds out the logo. */}
+            <Button variant="ghost" size="icon" asChild aria-label="Settings" title="Settings" className="hidden border border-input bg-card shadow-card md:inline-flex">
               <NavLink to="/settings" className={({ isActive }) => cn(isActive && 'bg-muted text-foreground')}>
                 <Settings className="size-[18px]" />
               </NavLink>

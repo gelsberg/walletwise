@@ -29,6 +29,7 @@ import {
   UpdateTransactionDto,
 } from './dto/transaction.dto';
 import { TransactionsService } from './transactions.service';
+import { Idempotent } from '../../common/idempotency/idempotency';
 
 const MAX_CSV_BYTES = 1024 * 1024; // 1 MB
 const CSV_MIME = new Set(['text/csv', 'application/csv', 'text/plain', 'application/vnd.ms-excel']);
@@ -82,6 +83,7 @@ export class TransactionsController {
   }
 
   @Post('transactions')
+  @Idempotent()
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateTransactionDto) {
     return this.transactions.create(user.id, dto);
   }
@@ -103,6 +105,7 @@ export class TransactionsController {
   }
 
   @Post('recurring')
+  @Idempotent()
   createRecurring(@CurrentUser() user: AuthUser, @Body() dto: CreateRecurringDto) {
     return this.transactions.createRecurring(user.id, dto);
   }
@@ -118,6 +121,7 @@ export class TransactionsController {
   }
 
   @Post('recurring/:id/log')
+  @Idempotent()
   logRecurring(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: LogRecurringDto) {
     return this.transactions.logRecurring(user.id, id, dto);
   }

@@ -4,6 +4,7 @@ import type { AuthUser } from '../../common/types';
 import { CreateContributionDto, CreateGoalDto, ListGoalsQuery, UpdateGoalDto } from './dto/goal.dto';
 import { BudgetService } from '../budget/budget.service';
 import { SavingsGoalsService } from './savings-goals.service';
+import { Idempotent } from '../../common/idempotency/idempotency';
 
 @Controller('goals')
 export class SavingsGoalsController {
@@ -18,6 +19,7 @@ export class SavingsGoalsController {
   }
 
   @Post()
+  @Idempotent()
   async create(@CurrentUser() user: AuthUser, @Body() dto: CreateGoalDto) {
     const goal = await this.goals.create(user.id, dto);
     const budgetUpdates = dto.addToBudget === false ? [] : await this.budgets.syncGoal(user.id, goal.id);
@@ -59,6 +61,7 @@ export class SavingsGoalsController {
   }
 
   @Post(':id/contributions')
+  @Idempotent()
   contribute(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: CreateContributionDto) {
     return this.goals.addContribution(user.id, id, dto);
   }

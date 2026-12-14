@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input, NativeSelect } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/misc';
 import { MoneyInput } from '@/components/ui/money-input';
+import { useSubmitKey } from '@/hooks/use-submit-key';
 import { api, errorMessage } from '@/lib/api';
 import { formatMoney, humanize } from '@/lib/format';
 import { invalidateFinance } from '@/lib/query';
@@ -131,6 +132,7 @@ function CommitmentDialog({ commitment, open, onOpenChange }: { commitment: Comm
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, commitment]);
+  const submitKey = useSubmitKey(open);
   const mutation = useMutation({
     mutationFn: (v: FormOut) => {
       const body = {
@@ -139,9 +141,10 @@ function CommitmentDialog({ commitment, open, onOpenChange }: { commitment: Comm
         startDate: v.startDate || (commitment ? null : undefined),
         endDate: v.endDate || (commitment ? null : undefined),
       };
-      return commitment ? api(`/commitments/${commitment.id}`, { method: 'PATCH', body }) : api('/commitments', { method: 'POST', body });
+      return commitment ? api(`/commitments/${commitment.id}`, { method: 'PATCH', body }) : api('/commitments', { method: 'POST', body, idempotencyKey: submitKey.key });
     },
     onSuccess: async () => {
+      submitKey.renew();
       toast.success(commitment ? 'Commitment updated' : 'Commitment added');
       onOpenChange(false);
       await invalidateFinance(queryClient);

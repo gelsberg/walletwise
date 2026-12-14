@@ -13,6 +13,7 @@ import { Input, NativeSelect } from '@/components/ui/input';
 import { Alert, Skeleton } from '@/components/ui/misc';
 import { MoneyInput } from '@/components/ui/money-input';
 import { useMonthParam } from '@/hooks/use-month';
+import { useSubmitKey } from '@/hooks/use-submit-key';
 import { api, errorMessage } from '@/lib/api';
 import { formatDate, todayIso } from '@/lib/format';
 import { invalidateFinance } from '@/lib/query';
@@ -105,9 +106,11 @@ function InvestmentDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
     if (open) form.reset({ instrument: 'MUTUAL_FUND_SIP', name: '', amount: '', date: todayIso(), note: '' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+  const submitKey = useSubmitKey(open);
   const mutation = useMutation({
-    mutationFn: (v: Out) => api('/investments', { method: 'POST', body: { ...v, note: v.note || undefined } }),
+    mutationFn: (v: Out) => api('/investments', { method: 'POST', body: { ...v, note: v.note || undefined }, idempotencyKey: submitKey.key }),
     onSuccess: async () => {
+      submitKey.renew();
       toast.success('Investment recorded');
       onOpenChange(false);
       await invalidateFinance(queryClient);

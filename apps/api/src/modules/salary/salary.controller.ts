@@ -3,6 +3,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../common/types';
 import { CreateSalaryDto, SalaryListQuery, SalarySummaryQuery, UpdateSalaryDto } from './dto/salary.dto';
 import { SalaryService } from './salary.service';
+import { Idempotent } from '../../common/idempotency/idempotency';
 
 @Controller('salary')
 export class SalaryController {
@@ -37,6 +38,7 @@ export class SalaryController {
   }
 
   @Post()
+  @Idempotent()
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateSalaryDto) {
     return this.salary.create(user.id, dto);
   }

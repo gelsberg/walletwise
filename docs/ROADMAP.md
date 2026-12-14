@@ -34,3 +34,13 @@ Transfers, bill payments, virtual cards, gift cards and rewards need a licensed 
 5. **Polish.** Demo mode, OWASP review, end-to-end browser tests, performance on slow networks.
 
 Each phase ends with tests, a desktop and mobile check, and a summary of what changed and what's left.
+
+## Progress
+
+### Phase 1, done 2026-12-15
+- **Double-submit protection.** Create endpoints (expenses, recurring templates and logging, salary, commitments, goals, contributions, investments) accept an `Idempotency-Key`. Same key and body return the first result; the same key with a different body is refused (422); a request still in progress returns 409; failures release the key. Keys are per user and kept 24 h. Every create form sends one key per opening, and logging a recurring payment uses a key per item and due date. Covered by `test/idempotency.e2e-spec.ts` and a double-click web test.
+- **Mobile.** Every page was checked at 390 px for sideways scrolling, unlabelled fields, unnamed buttons and heading order. Fixed: My Portfolio (948 px wide) and What-if simulator (538 px) scrolled sideways, because grids without a column template grew to fit wide tables (fixed globally in `index.css`); the phone header crowded out the logo (the duplicate Settings icon is now hidden on phones, where it's in the account menu).
+- **Accessibility.** Card titles are now `h2` (pages jumped from h1 to h3); Walletwise AI had no `h1`; a simulator amount field had no label.
+- **Reliability.** API requests time out after 60 s with a clear message (browsers without `AbortSignal.any` keep no time limit). Loading, error and empty states were checked on every page; a route-level error screen already exists.
+
+Still open from Phase 1: a full screen-reader pass and colour-contrast measurement (planned with the Phase 5 audit).

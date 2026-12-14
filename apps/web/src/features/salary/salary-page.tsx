@@ -17,6 +17,7 @@ import { Skeleton } from '@/components/ui/misc';
 import { MoneyInput } from '@/components/ui/money-input';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/features/auth/auth-context';
+import { useSubmitKey } from '@/hooks/use-submit-key';
 import { api, errorMessage } from '@/lib/api';
 import { currentYearMonth, formatMoney, MONTHS } from '@/lib/format';
 import { invalidateFinance } from '@/lib/query';
@@ -202,6 +203,7 @@ function SalaryFormDialog({ record, open, onOpenChange }: { record: SalaryRecord
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, record, year, month]);
 
+  const submitKey = useSubmitKey(open);
   const mutation = useMutation({
     mutationFn: (v: SalaryOut) => {
       const body = {
@@ -213,9 +215,10 @@ function SalaryFormDialog({ record, open, onOpenChange }: { record: SalaryRecord
         notes: v.notes || undefined,
         incomeSources: v.incomeSources,
       };
-      return record ? api(`/salary/${record.id}`, { method: 'PATCH', body }) : api('/salary', { method: 'POST', body: { ...body, year: v.year, month: v.month } });
+      return record ? api(`/salary/${record.id}`, { method: 'PATCH', body }) : api('/salary', { method: 'POST', body: { ...body, year: v.year, month: v.month }, idempotencyKey: submitKey.key });
     },
     onSuccess: async () => {
+      submitKey.renew();
       toast.success(record ? 'Salary updated' : 'Salary added');
       onOpenChange(false);
       await invalidateFinance(queryClient);

@@ -41,7 +41,7 @@ export function configureApp(app: INestApplication): void {
     origin: config.allowedOrigins,
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'X-CSRF-Token'],
+    allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'Idempotency-Key'],
     maxAge: 600,
   });
   app.useGlobalPipes(

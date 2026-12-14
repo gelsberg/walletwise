@@ -5,6 +5,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../common/types';
 import { CommitmentsService } from './commitments.service';
 import { CreateCommitmentDto, UpdateCommitmentDto } from './dto/commitment.dto';
+import { Idempotent } from '../../common/idempotency/idempotency';
 
 class ListCommitmentsQuery {
   @IsOptional()
@@ -23,6 +24,7 @@ export class CommitmentsController {
   }
 
   @Post()
+  @Idempotent()
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateCommitmentDto) {
     return this.commitments.create(user.id, dto);
   }

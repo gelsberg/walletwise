@@ -87,7 +87,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 /** Increase / Decrease switch plus an amount, so nobody has to type a minus sign. */
-function ChangeInput({ id, value, onChange, upLabel = 'Increase', downLabel = 'Decrease', invalid }: { id: string; value: Change; onChange: (c: Change) => void; upLabel?: string; downLabel?: string; invalid?: boolean }) {
+function ChangeInput({ id, label, value, onChange, upLabel = 'Increase', downLabel = 'Decrease', invalid }: { id: string; label?: string; value: Change; onChange: (c: Change) => void; upLabel?: string; downLabel?: string; invalid?: boolean }) {
   return (
     <div className="grid grid-cols-[auto_1fr] gap-2">
       <div className="inline-flex h-10 items-center gap-0.5 rounded-full bg-canvas-deep p-1" role="group" aria-label="Direction">
@@ -114,7 +114,7 @@ function ChangeInput({ id, value, onChange, upLabel = 'Increase', downLabel = 'D
           </button>
         ))}
       </div>
-      <MoneyInput id={id} value={value.amount} onChange={(e) => onChange({ ...value, amount: e.target.value })} placeholder="0" aria-invalid={invalid || undefined} />
+      <MoneyInput id={id} aria-label={label} value={value.amount} onChange={(e) => onChange({ ...value, amount: e.target.value })} placeholder="0" aria-invalid={invalid || undefined} />
     </div>
   );
 }
@@ -205,7 +205,7 @@ function BudgetSimulator({ month }: { month: { year: number; month: number } }) 
                   </option>
                 ))}
               </NativeSelect>
-              <ChangeInput id="sim-catchg" value={category} onChange={setCategory} upLabel="Spend more" downLabel="Spend less" invalid={Boolean(errors.category)} />
+              <ChangeInput id="sim-catchg" label="Amount to change" value={category} onChange={setCategory} upLabel="Spend more" downLabel="Spend less" invalid={Boolean(errors.category)} />
             </div>
           </Field>
         </Section>

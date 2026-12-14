@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input, NativeSelect, Textarea } from '@/components/ui/input';
 import { MoneyInput } from '@/components/ui/money-input';
 import { Switch } from '@/components/ui/switch';
+import { useSubmitKey } from '@/hooks/use-submit-key';
 import { api, errorMessage } from '@/lib/api';
 import { announceBudgetUpdates, type BudgetGoalUpdate } from '@/lib/budget-updates';
 import { currentYearMonth, formatMoney, monthName, todayIso } from '@/lib/format';
@@ -47,6 +48,7 @@ export function GoalFormDialog({ goal, open, onOpenChange }: { goal: Goal | null
   const navigate = useNavigate();
   const form = useForm<GoalIn, unknown, GoalOut>({ resolver: zodResolver(goalSchema) });
   const [addToBudget, setAddToBudget] = React.useState(true);
+  const submitKey = useSubmitKey(open);
   const thisMonth = monthName(currentYearMonth().month);
   React.useEffect(() => {
     if (!open) return;
@@ -74,9 +76,11 @@ export function GoalFormDialog({ goal, open, onOpenChange }: { goal: Goal | null
       return api<{ budgetUpdates?: BudgetGoalUpdate[] }>('/goals', {
         method: 'POST',
         body: { ...v, monthlyTarget: v.monthlyTarget || undefined, targetDate: v.targetDate || undefined, initialSaved: v.initialSaved || undefined, notes: v.notes || undefined, addToBudget },
+        idempotencyKey: submitKey.key,
       });
     },
     onSuccess: async (result, v) => {
+      submitKey.renew();
       const updates = (result as { budgetUpdates?: BudgetGoalUpdate[] } | undefined)?.budgetUpdates;
       if (!updates?.length) toast.success(goal ? 'Goal updated' : 'Goal created');
       announceBudgetUpdates(updates, v.name, navigate);
@@ -165,9 +169,11 @@ export function ContributionDialog({ goal, open, onOpenChange }: { goal: Goal | 
     if (open) form.reset({ amount: goal?.monthlyContributionTarget?.replace(/\.00$/, '') ?? '', date: todayIso(), type: 'CONTRIBUTION', note: '' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, goal]);
+  const contribKey = useSubmitKey(open);
   const mutation = useMutation({
-    mutationFn: (v: ContribOut) => api(`/goals/${goal!.id}/contributions`, { method: 'POST', body: { ...v, note: v.note || undefined } }),
+    mutationFn: (v: ContribOut) => api(`/goals/${goal!.id}/contributions`, { method: 'POST', body: { ...v, note: v.note || undefined }, idempotencyKey: contribKey.key }),
     onSuccess: async (_d, v) => {
+      contribKey.renew();
       toast.success(v.type === 'WITHDRAWAL' ? 'Withdrawal recorded' : `Saved ${formatMoney(v.amount)} towards ${goal?.name}`);
       onOpenChange(false);
       await invalidateFinance(queryClient);

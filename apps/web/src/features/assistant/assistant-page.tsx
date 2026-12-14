@@ -147,7 +147,7 @@ export function AssistantPage() {
           <div className="flex items-center gap-2.5">
             <span className="flex size-8 items-center justify-center rounded-full bg-primary text-primary-foreground"><Bot className="size-4" /></span>
             <div>
-              <p className="text-sm font-semibold">Walletwise AI</p>
+              <h1 className="text-sm font-semibold">Walletwise AI</h1>
               <p className="text-xs text-muted-foreground">Answers from your own records</p>
             </div>
           </div>

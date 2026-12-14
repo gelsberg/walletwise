@@ -12,6 +12,7 @@ import { Input, NativeSelect } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { MoneyInput } from '@/components/ui/money-input';
 import { useCategories } from '@/hooks/use-categories';
+import { useSubmitKey } from '@/hooks/use-submit-key';
 import { api, errorMessage } from '@/lib/api';
 import { PAYMENT_METHODS, todayIso } from '@/lib/format';
 import { invalidateFinance } from '@/lib/query';
@@ -55,6 +56,7 @@ export function ExpenseFormDialog({ open, onOpenChange, transaction }: { open: b
     if (open) form.reset(defaults);
   }, [open, defaults, form]);
 
+  const submitKey = useSubmitKey(open);
   const mutation = useMutation({
     mutationFn: (values: ExpenseValues) => {
       const body = { ...values, merchant: values.merchant || undefined };
@@ -62,9 +64,10 @@ export function ExpenseFormDialog({ open, onOpenChange, transaction }: { open: b
         const { recurrenceFrequency: _f, ...rest } = body;
         return api<Transaction>(`/transactions/${transaction!.id}`, { method: 'PATCH', body: rest });
       }
-      return api<Transaction>('/transactions', { method: 'POST', body: values.isRecurring ? body : { ...body, recurrenceFrequency: undefined } });
+      return api<Transaction>('/transactions', { method: 'POST', body: values.isRecurring ? body : { ...body, recurrenceFrequency: undefined }, idempotencyKey: submitKey.key });
     },
     onSuccess: async () => {
+      submitKey.renew();
       toast.success(editing ? 'Expense updated' : 'Expense added');
       onOpenChange(false);
       await invalidateFinance(queryClient);

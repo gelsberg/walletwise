@@ -269,6 +269,7 @@ model User {
   conversations           AssistantConversation[]
   auditLogs               AuditLog[]
   feedback                Feedback[]
+  idempotencyRecords      IdempotencyRecord[]
 }
 
 model Session {
@@ -730,4 +731,25 @@ model AuditLog {
 
   @@index([userId, createdAt])
   @@index([action])
+}
+
+/// Remembers the result of a create request sent with an Idempotency-Key header, so a retry or
+/// double-submit of the same request returns the original result instead of creating a duplicate.
+/// Rows are deleted after 24 hours.
+model IdempotencyRecord {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  key         String   @db.VarChar(80)
+  method      String   @db.VarChar(8)
+  path        String
+  requestHash String   @db.Char(64)
+  /// Null while the first request is still being processed.
+  statusCode  Int?
+  response    Json?
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key])
+  @@index([createdAt])
 }
