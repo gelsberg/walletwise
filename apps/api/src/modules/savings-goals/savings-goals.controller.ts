@@ -2,11 +2,15 @@ import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../common/types';
 import { CreateContributionDto, CreateGoalDto, ListGoalsQuery, UpdateGoalDto } from './dto/goal.dto';
+import { BudgetService } from '../budget/budget.service';
 import { SavingsGoalsService } from './savings-goals.service';
 
 @Controller('goals')
 export class SavingsGoalsController {
-  constructor(private readonly goals: SavingsGoalsService) {}
+  constructor(
+    private readonly goals: SavingsGoalsService,
+    private readonly budgets: BudgetService,
+  ) {}
 
   @Get()
   list(@CurrentUser() user: AuthUser, @Query() query: ListGoalsQuery) {
@@ -14,8 +18,10 @@ export class SavingsGoalsController {
   }
 
   @Post()
-  create(@CurrentUser() user: AuthUser, @Body() dto: CreateGoalDto) {
-    return this.goals.create(user.id, dto);
+  async create(@CurrentUser() user: AuthUser, @Body() dto: CreateGoalDto) {
+    const goal = await this.goals.create(user.id, dto);
+    const budgetUpdates = dto.addToBudget === false ? [] : await this.budgets.syncGoal(user.id, goal.id);
+    return { ...goal, budgetUpdates };
   }
 
   @Get(':id')
@@ -24,24 +30,32 @@ export class SavingsGoalsController {
   }
 
   @Patch(':id')
-  update(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateGoalDto) {
-    return this.goals.update(user.id, id, dto);
+  async update(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateGoalDto) {
+    const goal = await this.goals.update(user.id, id, dto);
+    // Only changes that affect how much the goal needs each month touch the budget.
+    const affectsBudget = ['targetAmount', 'monthlyTarget', 'targetDate', 'status'].some((k) => k in dto);
+    const budgetUpdates = affectsBudget ? await this.budgets.syncGoal(user.id, id) : [];
+    return { ...goal, budgetUpdates };
   }
 
   @Post(':id/complete')
-  complete(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
-    return this.goals.complete(user.id, id);
+  async complete(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    const goal = await this.goals.complete(user.id, id);
+    return { ...goal, budgetUpdates: await this.budgets.syncGoal(user.id, id, 'remove') };
   }
 
   /** Permanently deletes the goal and its contributions. Plain DELETE /goals/:id archives instead. */
   @Delete(':id/permanent')
-  remove(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
-    return this.goals.remove(user.id, id);
+  async remove(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    // Take it out of budgets first: deleting the goal unlinks its allocations.
+    const budgetUpdates = await this.budgets.syncGoal(user.id, id, 'remove');
+    return { ...(await this.goals.remove(user.id, id)), budgetUpdates };
   }
 
   @Delete(':id')
-  archive(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
-    return this.goals.archive(user.id, id);
+  async archive(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    const goal = await this.goals.archive(user.id, id);
+    return { ...goal, budgetUpdates: await this.budgets.syncGoal(user.id, id, 'remove') };
   }
 
   @Post(':id/contributions')

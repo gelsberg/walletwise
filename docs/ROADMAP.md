@@ -1,0 +1,36 @@
+# Walletwise roadmap: gap analysis against the product brief
+
+Audit date: 2026-12-15. "Exists" means it's built, tested and reachable in the app today.
+
+## Where the app already stands
+
+| Brief area | Status | What exists | Real gaps |
+|---|---|---|---|
+| 3 Dashboard | Partial | Monthly statement, spending by category, goals, recent expenses, income vs spending chart, quick add, budget prompts | One-line insights vs last month ("food +15%"), biggest expenses, upcoming payments, safe-to-spend figure; hide/reorder widgets |
+| 4 Expense tracking | Mostly | Add/edit/delete, 19 categories + custom, payment method, date, description, recurring templates, search + filters, CSV export, duplicate-safe CSV import | Category suggestion from the description; server-side protection against double-submits (idempotency key) |
+| 5 Monthly budgeting | Exists, deeper than asked | Rules engine with explanations, per-category limits, planned vs actual, versions and approval, spending guide with daily amounts and tips, goals flow in automatically | Copy last month's budget; compare months side by side; thresholds at 70/90/100% (today: one threshold, 50–100%) |
+| 6 Savings goals | Exists | Target, saved, date, monthly amount, progress, remaining, required monthly pace, contributions and withdrawals, history, auto-added to budget | Suggested monthly amount shown on the goal form before saving |
+| 7 AI assistant | Exists | 10 server-side tools on the user's own data (incl. purchase affordability, savings simulation, month comparison), basic mode without an API key, privacy toggles, chat history | No OpenAI key on the live site (runs basic mode); suggested questions; always shows ₹ regardless of currency |
+| 8 Recurring payments | Exists | Recurring templates (frequency, next due date, active/paused, category, payment method), fixed commitments, due reminders | Upcoming-payments view and monthly recurring total in one place |
+| 9 Analytics & reports | Exists | Presets + custom month range, category breakdown, trends, monthly/annual reports, PDF and CSV, Indian FY | Budget performance over time; recurring breakdown chart |
+| 10 Net worth | Missing | Investment contributions only | Manual assets and liabilities, monthly snapshots, change over time, "estimate, not verified" labelling |
+| 11 Wallet, transfers, bills, cards, gift cards, rewards | **Not in this app** | Walletwise never moves money, by design (see Privacy policy) | See "Not recommended" below |
+| 12 UI/UX | Exists | Design system (docs/DESIGN.md), light/dark, Geist typography, tabular numbers, sidebar + mobile bottom nav | Full mobile and consistency pass |
+| 13 Onboarding | Exists (reworked 2026-12-15) | 6 steps, all optional except name, every answer used | Demo / sample-data mode for people who don't want to enter real data |
+| 14 Notifications | Exists | 6 types (threshold, overspending, goal, recurring due, month-end, missing budget), per-type preferences | Unusual-spending and security-event notifications; de-duplication review |
+| 15 Security | Strong base | Argon2id, HttpOnly sessions, CSRF token + origin check, rate limits, server-side validation, ownership checks with cross-user tests, audit log, password-confirmed deletion, data export | Formal OWASP Top 10 review; re-authentication before password/email-level changes |
+| 16–18 Accessibility, performance, mobile | Partial | Labels, focus rings, code splitting, lazy routes, PWA | Systematic WCAG 2.2 AA audit, chart text alternatives, slow-network and mobile testing |
+
+## Not recommended: wallet and payment modules (brief §11)
+
+Transfers, bill payments, virtual cards, gift cards and rewards need a licensed payment partner, KYC, and real money movement. Without that, they would be simulated payments, which the brief itself rules out ("Do not create simulated payment integrations"). They would also change Walletwise's promise of never touching your money. Recommendation: don't build them. Keep Walletwise a planning and tracking tool.
+
+## Phased plan
+
+1. **Foundation and quality.** Mobile and accessibility pass on every page; idempotency keys on expense, income and contribution creation; consistent loading, error and empty states; ship the pending onboarding and budget work.
+2. **Core money management.** Category suggestion from descriptions; copy last month's budget and compare months; 70/90/100% configurable alerts; suggested monthly amount on the goal form.
+3. **Intelligence.** Dashboard insight lines from real data (vs last month, biggest expenses, upcoming payments, safe to spend); monthly health summary; assistant suggested questions, calculation breakdowns and correct currency; OpenAI key on Render (optional, paid).
+4. **Advanced.** Net worth tracker; unusual-spending and security notifications; hide/reorder dashboard widgets.
+5. **Polish.** Demo mode, OWASP review, end-to-end browser tests, performance on slow networks.
+
+Each phase ends with tests, a desktop and mobile check, and a summary of what changed and what's left.

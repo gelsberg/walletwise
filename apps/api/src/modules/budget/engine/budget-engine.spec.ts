@@ -181,7 +181,7 @@ describe('Budget engine', () => {
     expect(food?.source).toBe('COMMITMENT');
   });
 
-  it('funds goals by priority within the goals cap and warns when underfunded', () => {
+  it('funds affordable goals at their full planned pace, by priority', () => {
     const result = generateBudget(
       input({
         totalIncome: d(60000),
@@ -191,10 +191,61 @@ describe('Budget engine', () => {
         ],
       }),
     );
-    const laptop = result.allocations.find((a) => a.savingsGoalId === 'g1');
-    expect(laptop?.amount.toString()).toBe('5000');
+    expect(result.allocations.find((a) => a.savingsGoalId === 'g1')?.amount.toString()).toBe('5000');
+    expect(result.allocations.find((a) => a.savingsGoalId === 'g2')?.amount.toString()).toBe('15000');
+    expect(result.warnings.map((w) => w.code)).not.toContain('GOALS_UNDERFUNDED');
+  });
+
+  it('warns when goals need more than the month can give, funding the top priority first', () => {
+    const result = generateBudget(
+      input({
+        totalIncome: d(40000),
+        goals: [
+          { id: 'g1', name: 'Laptop', type: 'GADGET', priority: 1, remaining: d(60000), monthlyTarget: d(8000), requiredMonthly: null },
+          { id: 'g2', name: 'Home', type: 'HOME', priority: 2, remaining: d(2000000), monthlyTarget: null, requiredMonthly: d(50000) },
+        ],
+      }),
+    );
+    expect(result.allocations.find((a) => a.savingsGoalId === 'g1')?.amount.toString()).toBe('8000');
     expect(result.warnings.map((w) => w.code)).toContain('GOALS_UNDERFUNDED');
-    expect(total(result).lessThanOrEqualTo(60000)).toBe(true);
+    expect(total(result).lessThanOrEqualTo(40000)).toBe(true);
+  });
+
+  it('gives every rupee a job: only rounding is left unallocated', () => {
+    for (const income of [18000, 33000, 47500, 120000]) {
+      const result = generateBudget(input({ totalIncome: d(income), commitments: [commitment('Rent', 'housing', Math.round(income * 0.25), 'RENT')] }));
+      expect(result.unallocated.greaterThanOrEqualTo(0)).toBe(true);
+      expect(result.unallocated.lessThan(100 * 3)).toBe(true);
+      expect(result.allocations.some((a) => a.label === 'Flexible spending')).toBe(true);
+    }
+  });
+
+  it('puts spare money into savings once the emergency fund is complete and investing is not possible', () => {
+    const result = generateBudget(
+      input({
+        totalIncome: d(30000),
+        commitments: [commitment('Car EMI', 'emi', 13000, 'EMI')],
+        emergencyFund: { goalId: 'e1', saved: d(500000), goalRemaining: d(0) },
+      }),
+    );
+    expect(result.allocations.find((a) => a.key === 'investment:monthly')).toBeUndefined();
+    expect(result.allocations.find((a) => a.key === 'savings:extra')?.amount.greaterThan(0)).toBe(true);
+  });
+
+  it('sizes essentials from recent actual spending when there is history', () => {
+    const result = generateBudget(
+      input({ history: { food: { average: d(5240), months: 3 }, transport: { average: d(1180), months: 2 } } }),
+    );
+    const food = result.allocations.find((a) => a.categorySlug === 'food')!;
+    expect(food.amount.toString()).toBe('5200');
+    expect(food.explanation).toContain('last 3 months');
+    expect(result.allocations.find((a) => a.categorySlug === 'transport')!.amount.toString()).toBe('1100');
+  });
+
+  it('writes amounts in the user’s currency', () => {
+    const result = generateBudget(input({ currency: 'AED', commitments: [commitment('Rent', 'housing', 5000, 'RENT')] }));
+    expect(result.allocations[0].explanation).toContain('AED');
+    expect(result.allocations[0].explanation).not.toContain('₹');
   });
 
   it('skips emergency savings once the emergency goal is complete', () => {

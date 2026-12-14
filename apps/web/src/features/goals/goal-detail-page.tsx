@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Alert, Progress, Skeleton } from '@/components/ui/misc';
 import { api, errorMessage } from '@/lib/api';
 import { formatDate, formatMoney } from '@/lib/format';
+import { announceBudgetUpdates, type BudgetGoalUpdate } from '@/lib/budget-updates';
 import { invalidateFinance } from '@/lib/query';
 import type { GoalDetail } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -29,7 +30,8 @@ export function GoalDetailPage() {
       if (kind === 'reactivate') return api(`/goals/${id}`, { method: 'PATCH', body: { status: 'ACTIVE' } });
       return api(`/goals/${id}/contributions/${kind.removeContribution}`, { method: 'DELETE' });
     },
-    onSuccess: async () => {
+    onSuccess: async (data) => {
+      if (goal.data) announceBudgetUpdates((data as { budgetUpdates?: BudgetGoalUpdate[] } | undefined)?.budgetUpdates, goal.data.name, navigate);
       await invalidateFinance(queryClient);
     },
     onError: (e) => toast.error(errorMessage(e)),

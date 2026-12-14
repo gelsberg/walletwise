@@ -19,6 +19,7 @@ import { BudgetModule } from './modules/budget/budget.module';
 import { CategoriesModule } from './modules/categories/categories.module';
 import { CommitmentsModule } from './modules/commitments/commitments.module';
 import { FeedbackModule } from './modules/feedback/feedback.module';
+import { GeoModule } from './modules/geo/geo.module';
 import { HealthController } from './modules/health/health.controller';
 import { InvestmentsModule } from './modules/investments/investments.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
@@ -62,6 +63,7 @@ const AUTH_LIMITED_HANDLERS = new Set(['login', 'register', 'forgotPassword', 'r
     AuthModule,
     UsersModule,
     ProfilesModule,
+    GeoModule,
     CategoriesModule,
     SalaryModule,
     CommitmentsModule,

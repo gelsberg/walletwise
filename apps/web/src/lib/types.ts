@@ -40,10 +40,17 @@ export interface CategoryRef {
 
 export interface Profile {
   ageRange: string | null;
+  /** YYYY-MM-DD */
+  dateOfBirth: string | null;
   employmentStatus: string | null;
   occupation: string | null;
-  city: string | null;
   country: string;
+  stateCode: string | null;
+  /** Display name of stateCode, set by the server. */
+  state: string | null;
+  city: string | null;
+  /** E.164 */
+  phone: string | null;
   incomeType: string | null;
   salaryPayDay: number | null;
   salaryStability: string | null;

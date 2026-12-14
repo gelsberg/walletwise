@@ -307,8 +307,15 @@ model UserProfile {
   ageRange         AgeRange?
   employmentStatus EmploymentStatus?
   occupation       String?
-  city             String?
+  /// Date only. When set, ageRange is derived from it on the server.
+  dateOfBirth      DateTime?         @db.Date
   country          String            @default("IN") @db.Char(2)
+  /// ISO 3166-2 subdivision code within `country` (e.g. "TN"); `state` holds its display name.
+  stateCode        String?           @db.VarChar(10)
+  state            String?
+  city             String?
+  /// E.164, e.g. +919876543210
+  phone            String?           @db.VarChar(20)
   incomeType       IncomeType?
   salaryPayDay     Int? // day of month (1-31)
   salaryStability  SalaryStability?

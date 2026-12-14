@@ -23,6 +23,7 @@
     "seed": "ts-node --transpile-only prisma/seed.ts"
   },
   "dependencies": {
+    "@countrystatecity/countries": "^3.0.1",
     "@nestjs/common": "^11.2.12",
     "@nestjs/config": "^4.0.4",
     "@nestjs/core": "^11.2.12",
@@ -38,6 +39,7 @@
     "csv-parse": "^7.0.3",
     "decimal.js": "^10.6.0",
     "helmet": "^8.3.0",
+    "libphonenumber-js": "^1.13.18",
     "nodemailer": "^10.6.3",
     "openai": "^5.23.2",
     "pdfkit": "^0.18.0",

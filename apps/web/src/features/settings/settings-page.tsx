@@ -7,16 +7,19 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { ConfirmDialog, ErrorState, Field, PageHeader } from '@/components/common';
+import { DateOfBirthField, dobError, LocationFields, PhoneField, phoneFromE164, phoneToE164, UnderAgeNotice, type PhoneValue } from '@/components/profile-fields';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input, NativeSelect } from '@/components/ui/input';
 import { Alert, Skeleton } from '@/components/ui/misc';
+import { SearchSelect } from '@/components/ui/search-select';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/features/auth/auth-context';
 import { ChoiceGroup } from '@/features/onboarding/onboarding-page';
 import { api, download, errorMessage } from '@/lib/api';
+import { currencyOptions } from '@/lib/currencies';
 import { formatRelative } from '@/lib/format';
 import { invalidateFinance } from '@/lib/query';
 import type { Preferences, Profile } from '@/lib/types';
@@ -87,14 +90,39 @@ function ProfileSettings() {
   const profile = useQuery({ queryKey: ['profile'], queryFn: () => api<Profile>('/profile') });
   const [name, setName] = React.useState(user?.name ?? '');
   const [draft, setDraft] = React.useState<Profile | null>(null);
+  const [phone, setPhone] = React.useState<PhoneValue>({ country: 'IN', number: '' });
   React.useEffect(() => {
-    if (profile.data) setDraft(profile.data);
+    if (!profile.data) return;
+    setDraft(profile.data);
+    setPhone(phoneFromE164(profile.data.phone, profile.data.country));
   }, [profile.data]);
   const save = useMutation({
     mutationFn: async () => {
+      const d = draft!;
+      const phoneE164 = phoneToE164(phone);
+      if (phoneE164 === null) throw new Error('Enter a valid phone number, or leave it empty');
+      const dob = dobError(d.dateOfBirth ?? '');
+      if (dob) throw new Error(dob);
       if (name.trim() !== user?.name) await api('/users/me', { method: 'PATCH', body: { name: name.trim() } });
-      const { country: _c, ...rest } = draft!;
-      return api<Profile>('/profile', { method: 'PATCH', body: { ...rest, salaryPayDay: rest.salaryPayDay || null, occupation: rest.occupation || null, city: rest.city || null } });
+      return api<Profile>('/profile', {
+        method: 'PATCH',
+        body: {
+          dateOfBirth: d.dateOfBirth || null,
+          employmentStatus: d.employmentStatus,
+          occupation: d.occupation || null,
+          country: d.country,
+          stateCode: d.stateCode,
+          city: d.city || null,
+          phone: phoneE164 || null,
+          salaryStability: d.salaryStability,
+          livingSituation: d.livingSituation,
+          foodSpending: d.foodSpending,
+          eatsOutOften: d.eatsOutOften,
+          entertainment: d.entertainment,
+          shopping: d.shopping,
+          transportMode: d.transportMode,
+        },
+      });
     },
     onSuccess: async (p) => {
       queryClient.setQueryData(['profile'], p);
@@ -116,8 +144,19 @@ function ProfileSettings() {
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Full name" htmlFor="p-name"><Input id="p-name" value={name} onChange={(e) => setName(e.target.value)} /></Field>
           <Field label="Email" htmlFor="p-email" hint={user?.emailVerified ? 'Verified' : 'Not verified yet'}><Input id="p-email" value={user?.email ?? ''} disabled /></Field>
+          <DateOfBirthField id="p-dob" optional value={draft.dateOfBirth ?? ''} onChange={(v) => set('dateOfBirth', v || null)} />
+          <PhoneField id="p-phone" value={phone} onChange={setPhone} />
+          <UnderAgeNotice dob={draft.dateOfBirth ?? ''} className="sm:col-span-2" />
+          <LocationFields
+            idPrefix="p"
+            country={draft.country}
+            stateCode={draft.stateCode}
+            city={draft.city ?? ''}
+            onCountryChange={(c) => setDraft((d) => (d ? { ...d, country: c.code, stateCode: null, state: null, city: null } : d))}
+            onStateChange={(code) => setDraft((d) => (d ? { ...d, stateCode: code, city: null } : d))}
+            onCityChange={(v) => set('city', v)}
+          />
           <Field label="Occupation" htmlFor="p-occ" optional><Input id="p-occ" value={draft.occupation ?? ''} onChange={(e) => set('occupation', e.target.value)} /></Field>
-          <Field label="City" htmlFor="p-city" optional><Input id="p-city" value={draft.city ?? ''} onChange={(e) => set('city', e.target.value)} /></Field>
           <Field label="Employment status" htmlFor="p-emp">
             <NativeSelect id="p-emp" value={draft.employmentStatus ?? ''} onChange={(e) => set('employmentStatus', e.target.value || null)}>
               <option value="">Not set</option>
@@ -152,9 +191,6 @@ function ProfileSettings() {
               <option value="MIXED">A mix</option>
             </NativeSelect>
           </Field>
-          <Field label="Salary pay day" htmlFor="p-pay" optional>
-            <Input id="p-pay" inputMode="numeric" value={draft.salaryPayDay ?? ''} onChange={(e) => set('salaryPayDay', e.target.value ? Math.min(31, Math.max(1, Number(e.target.value.replace(/\D/g, '')) || 1)) : null)} />
-          </Field>
         </div>
         {(['foodSpending', 'entertainment', 'shopping'] as const).map((k) => (
           <div key={k} className="grid gap-2">
@@ -181,15 +217,8 @@ function PreferenceSettings() {
     <Card>
       <CardHeader><CardTitle>Preferences</CardTitle></CardHeader>
       <CardContent className="grid gap-4 sm:grid-cols-2">
-        <Field label="Currency" htmlFor="pr-cur" hint="Used for new records and display">
-          <NativeSelect id="pr-cur" value={prefs.data.currency} onChange={(e) => update.mutate({ currency: e.target.value })}>
-            <option value="INR">Indian Rupee (₹)</option>
-            <option value="USD">US Dollar ($)</option>
-            <option value="EUR">Euro (€)</option>
-            <option value="GBP">British Pound (£)</option>
-            <option value="AED">UAE Dirham</option>
-            <option value="SGD">Singapore Dollar</option>
-          </NativeSelect>
+        <Field label="Currency" htmlFor="pr-cur" hint="Used for display and new records. Existing amounts aren’t converted.">
+          <SearchSelect id="pr-cur" value={prefs.data.currency} options={currencyOptions()} searchPlaceholder="Search currencies" onChange={(v) => v !== prefs.data.currency && update.mutate({ currency: v })} />
         </Field>
         <Field label="Default year view" htmlFor="pr-year">
           <NativeSelect id="pr-year" value={prefs.data.yearBasis} onChange={(e) => update.mutate({ yearBasis: e.target.value as Preferences['yearBasis'] })}>

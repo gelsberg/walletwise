@@ -5,15 +5,18 @@ import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { Field } from '@/components/common';
 import { Logo } from '@/components/layout/app-shell';
+import { DateOfBirthField, dobError, LocationFields, PhoneField, phoneToE164, UnderAgeNotice, type PhoneValue } from '@/components/profile-fields';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Input, NativeSelect } from '@/components/ui/input';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Alert } from '@/components/ui/misc';
 import { MoneyInput } from '@/components/ui/money-input';
+import { SearchSelect } from '@/components/ui/search-select';
 import { useAuth } from '@/features/auth/auth-context';
 import { api, errorMessage } from '@/lib/api';
-import { currentYearMonth, formatMoney, MONTHS, todayIso } from '@/lib/format';
+import { currencyOptions, currencySymbol } from '@/lib/currencies';
+import { currentYearMonth, formatMoney, monthName, todayIso } from '@/lib/format';
 import { invalidateFinance } from '@/lib/query';
 import { cn } from '@/lib/utils';
 import { cleanMoney } from '@/lib/validation';
@@ -76,22 +79,27 @@ interface GoalRow {
 
 interface State {
   name: string;
-  ageRange: string | null;
+  dateOfBirth: string;
   employmentStatus: string | null;
   occupation: string;
+  country: string;
+  stateCode: string | null;
   city: string;
+  phone: PhoneValue;
   currency: string;
+  /** Currency and calling code follow the country until the user picks their own. */
+  currencyFollowsCountry: boolean;
+  phoneCodeFollowsCountry: boolean;
   year: number;
   month: number;
   amountBasis: 'TAKE_HOME' | 'GROSS';
   takeHome: string;
   gross: string;
   deductions: string;
-  payDay: string;
-  incomeType: string | null;
   stability: string | null;
   otherIncome: string;
   otherIncomeName: string;
+  /** Only the bills the person picked; each row is one fixed monthly commitment. */
   commitments: CommitmentRow[];
   livingSituation: string | null;
   foodSpending: string | null;
@@ -102,15 +110,17 @@ interface State {
   goals: GoalRow[];
 }
 
-const DEFAULT_COMMITMENTS: CommitmentRow[] = [
-  { key: 'rent', name: 'Rent', type: 'RENT', amount: '', kind: 'FIXED' },
-  { key: 'food', name: 'Food & groceries', type: 'FOOD', amount: '', kind: 'ESTIMATED' },
-  { key: 'transport', name: 'Transport', type: 'TRANSPORT', amount: '', kind: 'ESTIMATED' },
-  { key: 'utilities', name: 'Electricity & utilities', type: 'UTILITIES', amount: '', kind: 'FIXED' },
-  { key: 'mobile', name: 'Mobile & internet', type: 'MOBILE_INTERNET', amount: '', kind: 'FIXED' },
-  { key: 'emi', name: 'Loan EMI', type: 'EMI', amount: '', kind: 'FIXED' },
-  { key: 'family', name: 'Family support', type: 'FAMILY_SUPPORT', amount: '', kind: 'FIXED' },
-  { key: 'subs', name: 'Subscriptions (OTT, gym…)', type: 'SUBSCRIPTION', amount: '', kind: 'FIXED' },
+/** Fixed monthly bills offered as one-tap choices. Food and travel are sized from the lifestyle step instead. */
+const BILL_TYPES: { key: string; type: string; name: string }[] = [
+  { key: 'rent', type: 'RENT', name: 'Rent' },
+  { key: 'hostel', type: 'HOSTEL_FEES', name: 'Hostel / PG fees' },
+  { key: 'emi', type: 'EMI', name: 'Loan EMI' },
+  { key: 'family', type: 'FAMILY_SUPPORT', name: 'Family support' },
+  { key: 'utilities', type: 'UTILITIES', name: 'Electricity & utilities' },
+  { key: 'mobile', type: 'MOBILE_INTERNET', name: 'Mobile & internet' },
+  { key: 'insurance', type: 'INSURANCE', name: 'Insurance' },
+  { key: 'subs', type: 'SUBSCRIPTION', name: 'Subscriptions' },
+  { key: 'education', type: 'EDUCATION', name: 'Education fees' },
 ];
 
 const DEFAULT_GOALS: GoalRow[] = [
@@ -123,6 +133,13 @@ const DEFAULT_GOALS: GoalRow[] = [
 ];
 
 const STEPS = ['About you', 'Income', 'Commitments', 'Lifestyle', 'Goals', 'Review'];
+
+/** "≈ ₹4,000/month to get there" once a goal has both an amount and a date. */
+function monthsUntil(dateIso: string): number {
+  const [y, m] = dateIso.split('-').map(Number);
+  const now = new Date();
+  return Math.max(1, (y - now.getFullYear()) * 12 + (m - (now.getMonth() + 1)));
+}
 const isMoney = (v: string) => /^\d{1,12}(\.\d{1,2})?$/.test(cleanMoney(v));
 
 export function OnboardingPage() {
@@ -133,34 +150,30 @@ export function OnboardingPage() {
   const ym = currentYearMonth();
   const [step, setStep] = React.useState(0);
   const [error, setError] = React.useState<string | null>(null);
+  const [showOtherIncome, setShowOtherIncome] = React.useState(false);
   const [state, setState] = React.useState<State>(() => {
-    const saved = localStorage.getItem(storageKey);
-    if (saved) {
-      try {
-        return JSON.parse(saved) as State;
-      } catch {
-        /* ignore corrupt draft */
-      }
-    }
-    return {
+    const defaults: State = {
       name: user?.name ?? '',
-      ageRange: null,
+      dateOfBirth: '',
       employmentStatus: null,
       occupation: '',
+      country: 'IN',
+      stateCode: null,
       city: '',
+      phone: { country: 'IN', number: '' },
       currency: 'INR',
+      currencyFollowsCountry: true,
+      phoneCodeFollowsCountry: true,
       year: ym.year,
       month: ym.month,
       amountBasis: 'TAKE_HOME',
       takeHome: '',
       gross: '',
       deductions: '',
-      payDay: '',
-      incomeType: 'SALARY',
       stability: 'STABLE',
       otherIncome: '',
       otherIncomeName: '',
-      commitments: DEFAULT_COMMITMENTS,
+      commitments: [],
       livingSituation: null,
       foodSpending: null,
       eatsOutOften: false,
@@ -169,6 +182,23 @@ export function OnboardingPage() {
       transportMode: null,
       goals: DEFAULT_GOALS,
     };
+    const saved = localStorage.getItem(storageKey);
+    if (saved) {
+      try {
+        // Drafts saved by older versions lack newer fields: fill them from the defaults, keep only bills
+        // that were actually filled in, and always plan the current month.
+        const draft = { ...defaults, ...(JSON.parse(saved) as Partial<State>) };
+        return {
+          ...draft,
+          year: ym.year,
+          month: ym.month,
+          commitments: draft.commitments.filter((c) => c.kind === 'FIXED' && (c.amount || !BILL_TYPES.some((b) => b.key === c.key))),
+        };
+      } catch {
+        /* ignore corrupt draft */
+      }
+    }
+    return defaults;
   });
   React.useEffect(() => {
     localStorage.setItem(storageKey, JSON.stringify(state));
@@ -190,18 +220,22 @@ export function OnboardingPage() {
   });
 
   function validate(current: number): string | null {
-    if (current === 0 && state.name.trim().length < 2) return 'Enter your name';
+    if (current === 0) {
+      if (state.name.trim().length < 2) return 'Enter your name';
+      const dob = dobError(state.dateOfBirth);
+      if (dob) return dob;
+      if (phoneToE164(state.phone) === null) return 'Enter a valid phone number, or leave it empty';
+    }
     if (current === 1) {
       if (state.amountBasis === 'TAKE_HOME' && state.takeHome && !isMoney(state.takeHome)) return 'Enter a valid take-home salary';
       if (state.amountBasis === 'GROSS' && state.gross && (!isMoney(state.gross) || (state.deductions && !isMoney(state.deductions)))) return 'Enter valid gross salary and deductions';
       if (state.amountBasis === 'GROSS' && state.gross && Number(cleanMoney(state.deductions || '0')) > Number(cleanMoney(state.gross))) return 'Deductions cannot exceed gross salary';
       if (state.otherIncome && !isMoney(state.otherIncome)) return 'Enter a valid amount for other income';
-      if (state.payDay && !(Number(state.payDay) >= 1 && Number(state.payDay) <= 31)) return 'Pay day must be between 1 and 31';
     }
     if (current === 2) {
-      const bad = state.commitments.find((c) => c.amount && !isMoney(c.amount));
-      if (bad) return `Enter a valid amount for ${bad.name || 'each commitment'}`;
-      if (state.commitments.some((c) => c.amount && Number(cleanMoney(c.amount)) > 0 && !c.name.trim())) return 'Name each commitment';
+      const bad = state.commitments.find((c) => !c.amount || !isMoney(c.amount) || Number(cleanMoney(c.amount)) <= 0);
+      if (bad) return `Enter how much you pay for ${bad.name.trim() || 'each bill'}, or remove it`;
+      if (state.commitments.some((c) => !c.name.trim())) return 'Name each bill';
     }
     if (current === 4) {
       const bad = state.goals.find((g) => g.selected && g.targetAmount && !isMoney(g.targetAmount));
@@ -223,12 +257,13 @@ export function OnboardingPage() {
       name: state.name.trim(),
       currency: state.currency,
       profile: {
-        ageRange: state.ageRange ?? undefined,
+        dateOfBirth: state.dateOfBirth || undefined,
         employmentStatus: state.employmentStatus ?? undefined,
         occupation: state.occupation.trim() || undefined,
+        country: state.country,
+        stateCode: state.stateCode ?? undefined,
         city: state.city.trim() || undefined,
-        incomeType: state.incomeType ?? undefined,
-        salaryPayDay: state.payDay ? Number(state.payDay) : undefined,
+        phone: phoneToE164(state.phone) || undefined,
         salaryStability: state.stability ?? undefined,
         livingSituation: state.livingSituation ?? undefined,
         foodSpending: state.foodSpending ?? undefined,
@@ -262,6 +297,16 @@ export function OnboardingPage() {
   }
 
   const commitmentTotal = state.commitments.reduce((s, c) => s + (isMoney(c.amount) ? Number(cleanMoney(c.amount)) : 0), 0);
+  const amountOf = (v: string) => (isMoney(v) ? Number(cleanMoney(v)) : 0);
+  const salaryNet = state.amountBasis === 'TAKE_HOME' ? amountOf(state.takeHome) : Math.max(0, amountOf(state.gross) - amountOf(state.deductions));
+  const totalIncome = salaryNet + amountOf(state.otherIncome);
+  const leftAfterBills = totalIncome - commitmentTotal;
+  const symbol = currencySymbol(state.currency);
+  const money = (v: number | string) => formatMoney(v, { currency: state.currency });
+  const goalMonthlyHint = (g: GoalRow) =>
+    g.targetDate && isMoney(g.targetAmount) && amountOf(g.targetAmount) > 0 && g.targetDate > todayIso()
+      ? `About ${money(Math.ceil(amountOf(g.targetAmount) / monthsUntil(g.targetDate) / 100) * 100)}/month to get there`
+      : 'Helps us work out the monthly amount';
 
   return (
     <div className="min-h-dvh bg-background">
@@ -295,34 +340,40 @@ export function OnboardingPage() {
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Full name" htmlFor="ob-name">
-                  <Input id="ob-name" value={state.name} onChange={(e) => set('name', e.target.value)} />
+                  <Input id="ob-name" autoComplete="name" value={state.name} onChange={(e) => set('name', e.target.value)} />
                 </Field>
-                <Field label="Age range" htmlFor="ob-age" optional>
-                  <NativeSelect id="ob-age" value={state.ageRange ?? ''} onChange={(e) => set('ageRange', e.target.value || null)}>
-                    <option value="">Prefer not to say</option>
-                    <option value="UNDER_18">Under 18</option>
-                    <option value="AGE_18_21">18–21</option>
-                    <option value="AGE_22_25">22–25</option>
-                    <option value="AGE_26_30">26–30</option>
-                    <option value="AGE_31_35">31–35</option>
-                    <option value="AGE_36_PLUS">36+</option>
-                  </NativeSelect>
+                <DateOfBirthField id="ob-dob" optional value={state.dateOfBirth} onChange={(v) => set('dateOfBirth', v)} />
+                <UnderAgeNotice dob={state.dateOfBirth} className="sm:col-span-2" />
+                <LocationFields
+                  idPrefix="ob"
+                  country={state.country}
+                  stateCode={state.stateCode}
+                  city={state.city}
+                  onCountryChange={(c) =>
+                    setState((s) => ({
+                      ...s,
+                      country: c.code,
+                      stateCode: null,
+                      city: '',
+                      currency: s.currencyFollowsCountry && c.currency && currencyOptions().some((o) => o.value === c.currency) ? c.currency : s.currency,
+                      phone: s.phoneCodeFollowsCountry && c.dialCode ? { ...s.phone, country: c.code } : s.phone,
+                    }))
+                  }
+                  onStateChange={(code) => setState((s) => ({ ...s, stateCode: code, city: '' }))}
+                  onCityChange={(v) => set('city', v)}
+                />
+                <PhoneField id="ob-phone" value={state.phone} onChange={(v) => set('phone', v)} onCodeChange={() => set('phoneCodeFollowsCountry', false)} />
+                <Field label="Currency" htmlFor="ob-cur" hint={state.currencyFollowsCountry ? 'Set from your country. Change it if you’re paid in another currency.' : undefined}>
+                  <SearchSelect
+                    id="ob-cur"
+                    value={state.currency}
+                    options={currencyOptions()}
+                    searchPlaceholder="Search currencies"
+                    onChange={(v) => setState((s) => ({ ...s, currency: v, currencyFollowsCountry: false }))}
+                  />
                 </Field>
                 <Field label="Occupation" htmlFor="ob-occ" optional>
                   <Input id="ob-occ" placeholder="e.g. Software engineer" value={state.occupation} onChange={(e) => set('occupation', e.target.value)} />
-                </Field>
-                <Field label="City" htmlFor="ob-city" optional>
-                  <Input id="ob-city" placeholder="e.g. Bengaluru" value={state.city} onChange={(e) => set('city', e.target.value)} />
-                </Field>
-                <Field label="Currency" htmlFor="ob-cur">
-                  <NativeSelect id="ob-cur" value={state.currency} onChange={(e) => set('currency', e.target.value)}>
-                    <option value="INR">Indian Rupee (₹)</option>
-                    <option value="USD">US Dollar ($)</option>
-                    <option value="EUR">Euro (€)</option>
-                    <option value="GBP">British Pound (£)</option>
-                    <option value="AED">UAE Dirham</option>
-                    <option value="SGD">Singapore Dollar</option>
-                  </NativeSelect>
                 </Field>
               </div>
               <div className="grid gap-2">
@@ -346,136 +397,178 @@ export function OnboardingPage() {
           )}
 
           {step === 1 && (
-            <section className="grid gap-5">
+            <section className="grid gap-6">
               <div>
-                <h1 className="text-xl font-semibold tracking-tight">Your monthly income</h1>
-                <p className="mt-1 text-sm text-muted-foreground">Enter what you earn. You can skip this and add it later from the Salary page.</p>
+                <h1 className="text-xl font-semibold tracking-tight">How much do you earn?</h1>
+                <p className="mt-1 text-sm text-muted-foreground">We’ll plan your {monthName(state.month)} budget around this. You can skip it and add it later from Salary.</p>
               </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Month" htmlFor="ob-month">
-                  <div className="grid grid-cols-2 gap-2">
-                    <NativeSelect id="ob-month" value={state.month} onChange={(e) => set('month', Number(e.target.value))}>
-                      {MONTHS.map((m, i) => (
-                        <option key={m} value={i + 1}>
-                          {m}
-                        </option>
-                      ))}
-                    </NativeSelect>
-                    <NativeSelect aria-label="Year" value={state.year} onChange={(e) => set('year', Number(e.target.value))}>
-                      {[ym.year - 1, ym.year, ym.year + 1].map((y) => (
-                        <option key={y} value={y}>
-                          {y}
-                        </option>
-                      ))}
-                    </NativeSelect>
-                  </div>
-                </Field>
-                <Field label="Salary pay day" htmlFor="ob-payday" optional hint="Day of the month your salary arrives">
-                  <Input id="ob-payday" inputMode="numeric" placeholder="e.g. 1" value={state.payDay} onChange={(e) => set('payDay', e.target.value.replace(/\D/g, '').slice(0, 2))} />
-                </Field>
-              </div>
-              <div className="grid gap-2">
-                <Label>How do you want to enter your salary?</Label>
-                <ChoiceGroup
-                  label="Salary basis"
-                  value={state.amountBasis}
-                  onChange={(v) => v && set('amountBasis', v as State['amountBasis'])}
-                  options={[
-                    { value: 'TAKE_HOME', label: 'Take-home (in-hand)', hint: 'What reaches your bank account' },
-                    { value: 'GROSS', label: 'Gross + deductions', hint: 'We’ll work out take-home for you' },
-                  ]}
-                />
-              </div>
+
               {state.amountBasis === 'TAKE_HOME' ? (
-                <Field label="Monthly take-home salary" htmlFor="ob-takehome" optional>
-                  <MoneyInput id="ob-takehome" placeholder="e.g. 33,000" value={state.takeHome} onChange={(e) => set('takeHome', e.target.value)} />
+                <Field label="Take-home pay per month" htmlFor="ob-takehome" hint="What actually reaches your bank account, after tax and PF.">
+                  <MoneyInput id="ob-takehome" symbol={symbol} className="h-12 text-lg" placeholder="e.g. 35,000" value={state.takeHome} onChange={(e) => set('takeHome', e.target.value)} />
                 </Field>
               ) : (
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Monthly gross salary" htmlFor="ob-gross">
-                    <MoneyInput id="ob-gross" placeholder="e.g. 40,000" value={state.gross} onChange={(e) => set('gross', e.target.value)} />
+                  <Field label="Gross salary per month" htmlFor="ob-gross">
+                    <MoneyInput id="ob-gross" symbol={symbol} placeholder="e.g. 40,000" value={state.gross} onChange={(e) => set('gross', e.target.value)} />
                   </Field>
-                  <Field label="Monthly deductions" htmlFor="ob-ded" hint="PF, TDS, professional tax">
-                    <MoneyInput id="ob-ded" placeholder="e.g. 4,500" value={state.deductions} onChange={(e) => set('deductions', e.target.value)} />
+                  <Field label="Deductions per month" htmlFor="ob-ded" hint="Tax (TDS), PF, professional tax">
+                    <MoneyInput id="ob-ded" symbol={symbol} placeholder="e.g. 4,500" value={state.deductions} onChange={(e) => set('deductions', e.target.value)} />
                   </Field>
+                  {salaryNet > 0 && (
+                    <p className="text-sm text-muted-foreground sm:col-span-2">
+                      Take-home: <span className="tabular font-semibold text-foreground">{money(salaryNet)}</span> a month
+                    </p>
+                  )}
                 </div>
               )}
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Other monthly income" htmlFor="ob-other" optional hint="Freelance, rent received, allowances">
-                  <MoneyInput id="ob-other" placeholder="0" value={state.otherIncome} onChange={(e) => set('otherIncome', e.target.value)} />
-                </Field>
-                <Field label="Describe it" htmlFor="ob-other-name" optional>
-                  <Input id="ob-other-name" placeholder="e.g. Weekend tutoring" value={state.otherIncomeName} onChange={(e) => set('otherIncomeName', e.target.value)} />
-                </Field>
+              <button
+                type="button"
+                className="-mt-3 justify-self-start text-sm font-medium text-iris-strong underline-offset-4 hover:underline"
+                onClick={() => set('amountBasis', state.amountBasis === 'TAKE_HOME' ? 'GROSS' : 'TAKE_HOME')}
+              >
+                {state.amountBasis === 'TAKE_HOME' ? 'I only know my gross salary' : 'I know my take-home pay'}
+              </button>
+
+              <div className="grid gap-2">
+                <Label>Is it the same every month?</Label>
+                <ChoiceGroup
+                  label="Income stability"
+                  columns={3}
+                  value={state.stability}
+                  onChange={(v) => v && set('stability', v)}
+                  options={[
+                    { value: 'STABLE', label: 'About the same', hint: 'We’ll build a 6-month safety net' },
+                    { value: 'VARIABLE', label: 'Varies a little', hint: 'We’ll aim for 9 months' },
+                    { value: 'IRREGULAR', label: 'Changes a lot', hint: 'We’ll aim for 9 months' },
+                  ]}
+                />
               </div>
-              <div className="grid gap-4 sm:grid-cols-2">
+
+              {state.otherIncomeName || state.otherIncome || showOtherIncome ? (
                 <div className="grid gap-2">
-                  <Label>Income type</Label>
-                  <NativeSelect value={state.incomeType ?? ''} onChange={(e) => set('incomeType', e.target.value || null)} aria-label="Income type">
-                    <option value="SALARY">Salary</option>
-                    <option value="STIPEND">Stipend</option>
-                    <option value="FREELANCE">Freelance</option>
-                    <option value="BUSINESS">Business</option>
-                    <option value="OTHER">Other</option>
-                  </NativeSelect>
+                  <Label>Other regular income</Label>
+                  <div className="grid grid-cols-[1fr_9rem_auto] items-center gap-2 sm:grid-cols-[1fr_11rem_auto]">
+                    <Input aria-label="Where it comes from" placeholder="e.g. Freelance, rent, allowance" value={state.otherIncomeName} onChange={(e) => set('otherIncomeName', e.target.value)} />
+                    <MoneyInput aria-label="Amount per month" symbol={symbol} placeholder="0" value={state.otherIncome} onChange={(e) => set('otherIncome', e.target.value)} />
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Remove other income"
+                      onClick={() => {
+                        setShowOtherIncome(false);
+                        setState((s) => ({ ...s, otherIncome: '', otherIncomeName: '' }));
+                      }}
+                    >
+                      <Trash2 />
+                    </Button>
+                  </div>
                 </div>
-                <div className="grid gap-2">
-                  <Label>How stable is it?</Label>
-                  <NativeSelect value={state.stability ?? ''} onChange={(e) => set('stability', e.target.value || null)} aria-label="Salary stability">
-                    <option value="STABLE">Same every month</option>
-                    <option value="VARIABLE">Varies a little</option>
-                    <option value="IRREGULAR">Irregular</option>
-                  </NativeSelect>
+              ) : (
+                <Button variant="outline" size="sm" className="justify-self-start" onClick={() => setShowOtherIncome(true)}>
+                  <Plus /> Add other income
+                </Button>
+              )}
+
+              {totalIncome > 0 && (
+                <div className="flex items-center justify-between rounded-xl bg-muted/60 px-4 py-3 text-sm">
+                  <span className="text-muted-foreground">Money coming in each month</span>
+                  <span className="tabular text-base font-semibold">{money(totalIncome)}</span>
                 </div>
-              </div>
+              )}
             </section>
           )}
 
           {step === 2 && (
-            <section className="grid gap-5">
+            <section className="grid gap-6">
               <div>
-                <h1 className="text-xl font-semibold tracking-tight">Monthly commitments</h1>
-                <p className="mt-1 text-sm text-muted-foreground">Money that leaves every month. Leave blank anything that doesn’t apply. Food and transport are treated as estimates.</p>
+                <h1 className="text-xl font-semibold tracking-tight">Your monthly commitments</h1>
+                <p className="mt-1 text-sm text-muted-foreground">Fixed bills that leave every month no matter what. We set them aside first. Food and travel come next, from your lifestyle.</p>
               </div>
-              <div className="grid gap-2.5">
-                {state.commitments.map((c, i) => {
-                  const custom = !DEFAULT_COMMITMENTS.some((d) => d.key === c.key);
-                  const update = (patch: Partial<CommitmentRow>) => set('commitments', state.commitments.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Bills you pay">
+                {BILL_TYPES.map((b) => {
+                  const active = state.commitments.some((c) => c.key === b.key);
                   return (
-                    <div key={c.key} className="grid grid-cols-[1fr_9rem_auto] items-center gap-2 sm:grid-cols-[1fr_11rem_auto]">
-                      {custom ? (
-                        <Input aria-label="Commitment name" placeholder="Commitment name" value={c.name} onChange={(e) => update({ name: e.target.value })} />
-                      ) : c.key === 'rent' ? (
-                        <NativeSelect aria-label="Rent type" value={c.type} onChange={(e) => update({ type: e.target.value, name: e.target.value === 'RENT' ? 'Rent' : 'Hostel / PG fees' })}>
-                          <option value="RENT">Rent</option>
-                          <option value="HOSTEL_FEES">Hostel / PG fees</option>
-                        </NativeSelect>
-                      ) : (
-                        <Label htmlFor={`c-${c.key}`} className="text-sm font-normal">
-                          {c.name}
-                          {c.kind === 'ESTIMATED' && <span className="ml-1.5 text-xs text-muted-foreground">estimate</span>}
-                        </Label>
+                    <button
+                      key={b.key}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() =>
+                        set(
+                          'commitments',
+                          active ? state.commitments.filter((c) => c.key !== b.key) : [...state.commitments, { key: b.key, name: b.name, type: b.type, amount: '', kind: 'FIXED' }],
+                        )
+                      }
+                      className={cn(
+                        'inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                        active ? 'border-primary bg-accent font-medium text-accent-foreground' : 'bg-card hover:bg-muted',
                       )}
-                      <MoneyInput id={`c-${c.key}`} placeholder="0" value={c.amount} onChange={(e) => update({ amount: e.target.value })} />
-                      {custom ? (
-                        <Button variant="ghost" size="icon-sm" aria-label="Remove" onClick={() => set('commitments', state.commitments.filter((_, j) => j !== i))}>
-                          <Trash2 />
-                        </Button>
-                      ) : (
-                        <span className="w-8" />
-                      )}
-                    </div>
+                    >
+                      {active ? <Check className="size-3.5" strokeWidth={3} /> : <Plus className="size-3.5" />}
+                      {b.name}
+                    </button>
                   );
                 })}
               </div>
-              <div className="flex items-center justify-between border-t pt-4">
-                <Button variant="outline" size="sm" onClick={() => set('commitments', [...state.commitments, { key: `custom-${Date.now()}`, name: '', type: 'OTHER', amount: '', kind: 'FIXED' }])}>
-                  <Plus /> Add another
-                </Button>
-                <p className="text-sm text-muted-foreground">
-                  Total <span className="tabular font-semibold text-foreground">{formatMoney(commitmentTotal)}</span>/month
-                </p>
-              </div>
+
+              {state.commitments.length > 0 ? (
+                <div className="grid gap-2.5">
+                  {state.commitments.map((c, i) => {
+                    const preset = BILL_TYPES.some((b) => b.key === c.key);
+                    const update = (patch: Partial<CommitmentRow>) => set('commitments', state.commitments.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+                    return (
+                      <div key={c.key} className="grid grid-cols-[1fr_9rem_auto] items-center gap-2 sm:grid-cols-[1fr_11rem_auto]">
+                        {preset ? (
+                          <Label htmlFor={`c-${c.key}`} className="text-sm font-normal">{c.name}</Label>
+                        ) : (
+                          <Input aria-label="Bill name" placeholder="What is it for?" value={c.name} onChange={(e) => update({ name: e.target.value })} />
+                        )}
+                        <MoneyInput id={`c-${c.key}`} aria-label={preset ? undefined : 'Amount per month'} symbol={symbol} placeholder="0" value={c.amount} onChange={(e) => update({ amount: e.target.value })} />
+                        <Button variant="ghost" size="icon-sm" aria-label={`Remove ${c.name || 'bill'}`} onClick={() => set('commitments', state.commitments.filter((_, j) => j !== i))}>
+                          <Trash2 />
+                        </Button>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="rounded-xl border border-dashed px-4 py-5 text-center text-sm text-muted-foreground">Tap the bills you pay. No fixed bills? Just continue.</p>
+              )}
+              <Button
+                variant="outline"
+                size="sm"
+                className="justify-self-start"
+                onClick={() => set('commitments', [...state.commitments, { key: `custom-${Date.now()}`, name: '', type: 'OTHER', amount: '', kind: 'FIXED' }])}
+              >
+                <Plus /> Something else
+              </Button>
+
+              {(totalIncome > 0 || commitmentTotal > 0) && (
+                <div className="grid gap-2 rounded-xl bg-muted/60 px-4 py-3.5 text-sm">
+                  {totalIncome > 0 && (
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Coming in</span>
+                      <span className="tabular">{money(totalIncome)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Commitments</span>
+                    <span className="tabular">− {money(commitmentTotal)}</span>
+                  </div>
+                  {totalIncome > 0 && (
+                    <div className="flex justify-between border-t pt-2 font-semibold">
+                      <span>Left for everything else</span>
+                      <span className={cn('tabular', leftAfterBills < 0 && 'text-destructive')}>{money(leftAfterBills)}</span>
+                    </div>
+                  )}
+                </div>
+              )}
+              {totalIncome > 0 && leftAfterBills < 0 && (
+                <Alert tone="critical">Your bills are more than your income. You can still continue; your budget will show where to cut.</Alert>
+              )}
+              {totalIncome > 0 && leftAfterBills >= 0 && commitmentTotal / totalIncome > 0.6 && (
+                <Alert tone="warning">Bills take {Math.round((commitmentTotal / totalIncome) * 100)}% of your income, which leaves little room for food, travel and savings.</Alert>
+              )}
             </section>
           )}
 
@@ -553,9 +646,9 @@ export function OnboardingPage() {
                       {g.selected && (
                         <div className="mt-3 grid gap-3 sm:grid-cols-2">
                           <Field label="Target amount" htmlFor={`g-${g.key}`}>
-                            <MoneyInput id={`g-${g.key}`} placeholder={g.type === 'EMERGENCY_FUND' ? 'e.g. 50,000' : '0'} value={g.targetAmount} onChange={(e) => update({ targetAmount: e.target.value })} />
+                            <MoneyInput id={`g-${g.key}`} symbol={symbol} placeholder={g.type === 'EMERGENCY_FUND' ? 'e.g. 50,000' : '0'} value={g.targetAmount} onChange={(e) => update({ targetAmount: e.target.value })} />
                           </Field>
-                          <Field label="Target date" htmlFor={`gd-${g.key}`} optional>
+                          <Field label="Target date" htmlFor={`gd-${g.key}`} optional hint={goalMonthlyHint(g)}>
                             <Input id={`gd-${g.key}`} type="date" min={todayIso()} value={g.targetDate} onChange={(e) => update({ targetDate: e.target.value })} />
                           </Field>
                         </div>
@@ -578,21 +671,11 @@ export function OnboardingPage() {
               </div>
               <dl className="divide-y rounded-lg border text-sm">
                 {[
-                  ['Name', state.name],
-                  ['Income month', `${MONTHS[state.month - 1]} ${state.year}`],
-                  [
-                    'Salary',
-                    state.amountBasis === 'TAKE_HOME'
-                      ? state.takeHome
-                        ? `${formatMoney(cleanMoney(state.takeHome))} take-home`
-                        : 'Not entered'
-                      : state.gross
-                        ? `${formatMoney(cleanMoney(state.gross))} gross − ${formatMoney(cleanMoney(state.deductions || '0'))} deductions`
-                        : 'Not entered',
-                  ],
-                  ['Other income', state.otherIncome ? formatMoney(cleanMoney(state.otherIncome)) : '—'],
-                  ['Commitments', `${state.commitments.filter((c) => Number(cleanMoney(c.amount || '0')) > 0).length} totalling ${formatMoney(commitmentTotal)}/month`],
-                  ['Goals', state.goals.filter((g) => g.selected && g.targetAmount).map((g) => g.name).join(', ') || '—'],
+                  ['Budget for', `${monthName(state.month)} ${state.year}`],
+                  ['Coming in', totalIncome > 0 ? `${money(totalIncome)}/month` : 'Not entered'],
+                  ['Commitments', state.commitments.length ? `${money(commitmentTotal)}/month · ${state.commitments.map((c) => c.name).join(', ')}` : 'None'],
+                  ['Left for everything else', totalIncome > 0 ? money(leftAfterBills) : '—'],
+                  ['Goals', state.goals.filter((g) => g.selected && g.targetAmount).map((g) => g.name).join(', ') || 'None yet'],
                 ].map(([k, v]) => (
                   <div key={k} className="flex justify-between gap-4 px-4 py-3">
                     <dt className="text-muted-foreground">{k}</dt>

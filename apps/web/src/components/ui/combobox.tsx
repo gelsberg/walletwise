@@ -4,26 +4,32 @@ import * as React from 'react';
 import { inputClass } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 
+const MAX_VISIBLE = 100;
+
 /**
  * Free-text input with a suggestion list: type anything, or open the list (chevron, ↓, or focus)
  * and pick one. Suggestions filter as you type. The value is always plain text.
  */
 export function Combobox({
+  id: inputId,
   value,
   onChange,
   options,
   placeholder,
   className,
   maxLength,
+  disabled,
   'aria-label': ariaLabel,
   'aria-invalid': ariaInvalid,
 }: {
+  id?: string;
   value: string;
   onChange: (v: string) => void;
   options: string[];
   placeholder?: string;
   className?: string;
   maxLength?: number;
+  disabled?: boolean;
   'aria-label'?: string;
   'aria-invalid'?: boolean;
 }) {
@@ -35,7 +41,12 @@ export function Combobox({
   // Show every option when the box is empty or holds an exact option; otherwise filter by the typed text.
   const query = value.trim().toLowerCase();
   const exact = options.some((o) => o.toLowerCase() === query);
-  const visible = !query || exact ? options : options.filter((o) => o.toLowerCase().includes(query));
+  const matches = !query || exact ? options : options.filter((o) => o.toLowerCase().includes(query));
+  // Long lists (e.g. every city in a state) render only the first matches; typing narrows them down.
+  const visible = matches.slice(0, MAX_VISIBLE);
+  React.useEffect(() => {
+    if (active >= 0) document.getElementById(`${id}-opt-${active}`)?.scrollIntoView?.({ block: 'nearest' });
+  }, [active, id]);
 
   const choose = (v: string) => {
     onChange(v);
@@ -68,6 +79,7 @@ export function Combobox({
         <div className={cn('relative', className)}>
           <input
             ref={inputRef}
+            id={inputId}
             role="combobox"
             aria-expanded={open && visible.length > 0}
             aria-controls={listId}
@@ -78,6 +90,7 @@ export function Combobox({
             className={cn(inputClass, 'h-full pr-9')}
             placeholder={placeholder}
             maxLength={maxLength}
+            disabled={disabled}
             value={value}
             onChange={(e) => {
               onChange(e.target.value);
@@ -114,7 +127,7 @@ export function Combobox({
           }}
           className="z-50 w-[var(--radix-popper-anchor-width)] rounded-xl border bg-popover p-1 text-popover-foreground shadow-[var(--shadow-pop)]"
         >
-          <ul id={listId} role="listbox" aria-label={ariaLabel ? `${ariaLabel} suggestions` : 'Suggestions'}>
+          <ul id={listId} role="listbox" aria-label={ariaLabel ? `${ariaLabel} suggestions` : 'Suggestions'} className="max-h-72 overflow-y-auto">
             {visible.map((o, i) => {
               const selected = o === value;
               return (
@@ -133,6 +146,7 @@ export function Combobox({
                 </li>
               );
             })}
+            {matches.length > visible.length && <li className="px-2.5 py-2 text-xs text-muted-foreground">Keep typing to narrow down {matches.length.toLocaleString('en-IN')} results</li>}
           </ul>
         </Popover.Content>
       </Popover.Portal>

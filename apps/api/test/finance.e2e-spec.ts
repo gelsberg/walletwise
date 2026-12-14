@@ -432,7 +432,7 @@ describe('Walletwise financial flows (e2e)', () => {
       // Other users cannot delete it.
       await intruder.delete(`/goals/${goal.id}/permanent`).expect(404);
 
-      await c.delete(`/goals/${goal.id}/permanent`).expect(200, { id: goal.id, deleted: true });
+      await c.delete(`/goals/${goal.id}/permanent`).expect(200, { id: goal.id, deleted: true, budgetUpdates: [] });
       await c.get(`/goals/${goal.id}`).expect(404);
       await c.delete(`/goals/${goal.id}/permanent`).expect(404);
       const archived = (await c.get('/goals').query({ status: 'ARCHIVED' }).expect(200)).body.items;

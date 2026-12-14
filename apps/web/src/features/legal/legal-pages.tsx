@@ -117,7 +117,7 @@ export function PrivacyPage() {
           <ul>
             <li><strong>Account details:</strong> your name, email address and password. The password is stored only as an Argon2id hash, so nobody (including us) can read it.</li>
             <li><strong>Money records you enter:</strong> salary and other income, budgets, expenses (amount, date, category, payment method and any description you type), recurring commitments, savings goals and investment contributions, including rows from CSV files you import.</li>
-            <li><strong>Profile and preferences:</strong> details you give during setup (such as living situation), currency, time zone, and your notification and AI settings.</li>
+            <li><strong>Profile and preferences:</strong> details you give during setup, such as date of birth, country, state, city, phone number and living situation (all optional except your name), plus currency, time zone, and your notification and AI settings. We use your date of birth only to work out your age group and to remind under-18s to plan with a parent or guardian.</li>
             <li><strong>Assistant conversations:</strong> the questions you ask Walletwise AI and its answers, but only while <em>Save chat history</em> is on.</li>
             <li><strong>Feedback</strong> you choose to send us.</li>
             <li><strong>Sign-in sessions:</strong> a record of each signed-in device with its browser name (user agent), so you can see and sign out devices in Settings › Security.</li>
@@ -236,6 +236,17 @@ export function PrivacyPage() {
       id: 'changes',
       title: 'Changes to this policy',
       body: <p>If we change this policy, we’ll update the date at the top. For important changes we’ll also tell you in the app or by email before they take effect.</p>,
+    },
+    {
+      id: 'data-sources',
+      title: 'Data sources',
+      body: (
+        <p>
+          The country, state and city lists contain information from the{' '}
+          <a href="https://github.com/dr5hn/countries-states-cities-database" target="_blank" rel="noreferrer">Countries States Cities Database</a>, made available under the{' '}
+          <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noreferrer">Open Database License (ODbL)</a>. Phone numbers are checked with libphonenumber metadata.
+        </p>
+      ),
     },
     {
       id: 'contact',

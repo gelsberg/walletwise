@@ -1,5 +1,5 @@
 import { Transform, Type } from 'class-transformer';
-import { IsEnum, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { IsBoolean, IsEnum, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { ContributionType, GoalStatus, GoalType } from '@prisma/client';
 import { IsDateOnly, IsMoney } from '../../../common/validation/money.validators';
 
@@ -40,6 +40,11 @@ export class CreateGoalDto {
   @IsOptional()
   @IsMoney()
   initialSaved?: string;
+
+  /** Add the goal to this month's (and later months') budgets right away. Defaults to true. */
+  @IsOptional()
+  @IsBoolean()
+  addToBudget?: boolean;
 }
 
 export class UpdateGoalDto {

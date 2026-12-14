@@ -38,10 +38,20 @@ Base URL: `/api` through the web app's proxy (dev: Vite, prod: nginx), or the AP
 | GET/PATCH | `/users/me` | `{ name }` |
 | GET | `/users/me/export` | Full JSON export (download) |
 | DELETE | `/users/me` | `{ password, confirmation: "DELETE" }` — permanent cascade delete |
-| GET/PATCH | `/profile` | Age range, employment, city, income type, pay day, stability, living situation, food/entertainment/shopping levels, transport |
-| GET/PATCH | `/preferences` | Currency, year basis (`CALENDAR`/`INDIAN_FY`), AI privacy toggles, notification toggles & threshold |
+| GET/PATCH | `/profile` | `dateOfBirth` (YYYY-MM-DD; sets `ageRange`), `country` (ISO alpha-2), `stateCode` (server stores the name in `state`; cleared when the country changes), `city`, `phone` (any international format in, E.164 out), employment, occupation, income type, pay day, stability, living situation, food/entertainment/shopping levels, transport |
+| GET/PATCH | `/preferences` | Currency (any ISO 4217 code), year basis (`CALENDAR`/`INDIAN_FY`), AI privacy toggles, notification toggles & threshold |
 | GET | `/onboarding` | Status |
 | POST | `/onboarding` | `{ name?, currency?, profile?, salary?, commitments?[], goals?[] }` — atomic |
+
+## Geo reference data (public, cached 24 h)
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/geo/countries` | `[{ code, name, flag, dialCode, currency }]`, sorted by name |
+| GET | `/geo/countries/:country/states` | `[{ code, name }]`; 404 for an unknown country |
+| GET | `/geo/countries/:country/states/:state/cities` | `string[]`; 404 for an unknown state |
+
+Data: Countries States Cities Database (ODbL-1.0), shipped in `@countrystatecity/countries` and read from its JSON files. Phone validation: `libphonenumber-js`.
 
 ## Salary
 | Method | Path | Notes |
@@ -106,10 +116,12 @@ Base URL: `/api` through the web app's proxy (dev: Vite, prod: nginx), or the AP
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/goals?status=` | With progress, monthly target, estimated completion |
-| POST | `/goals` | `{ name, type, targetAmount, monthlyTarget?, targetDate?, priority?, initialSaved? }` (initialSaved = opening balance, not counted as a month's savings) |
-| GET/PATCH/DELETE | `/goals/:id` | DELETE archives |
-| DELETE | `/goals/:id/permanent` | Permanently deletes the goal and its contributions (they stop counting as savings). Budget allocations keep their amount but lose the goal link. |
-| POST | `/goals/:id/complete` | |
+| POST | `/goals` | `{ name, type, targetAmount, monthlyTarget?, targetDate?, priority?, initialSaved?, addToBudget? }` (initialSaved = opening balance, not counted as a month's savings; addToBudget defaults to true). Response includes `budgetUpdates[]` |
+| GET/PATCH/DELETE | `/goals/:id` | DELETE archives. PATCH of amount/date/status and DELETE return `budgetUpdates[]` |
+| DELETE | `/goals/:id/permanent` | Permanently deletes the goal and its contributions (they stop counting as savings). It is first taken out of this and later months' budgets (money returns to Flexible spending). |
+| POST | `/goals/:id/complete` | Also takes the goal out of current and future budgets |
+
+**Goals ↔ budgets.** Creating, re-pacing, completing, archiving or deleting a goal updates the budgets for the current month and any later month that has one, without regenerating them. An open draft is edited in place; an approved budget gets a new approved version whose `note` says what changed (the previous version is kept as `SUPERSEDED`). Money for a goal comes from unallocated money, then Flexible spending, then Extra savings — never from commitments. Each `budgetUpdates[]` item: `{ planId, year, month, label, target: draft|approved, outcome: added|increased|decreased|removed|no_room, amount, requested }`.
 | POST | `/goals/:id/contributions` | `{ amount, date, type?: CONTRIBUTION\|WITHDRAWAL, note? }` |
 | DELETE | `/goals/:id/contributions/:contributionId` | |
 | GET | `/investments?year=&month=` | `{ items, total, byInstrument }` |

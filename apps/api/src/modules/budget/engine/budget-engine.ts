@@ -12,13 +12,16 @@
  *   5. From the surplus, in priority order and never exceeding what is left:
  *        emergency savings → user goals → investments (only if affordable & liquid) →
  *        discretionary (entertainment, shopping, dining) → miscellaneous buffer.
- *   6. Whatever remains is shown as the unallocated / flexible balance.
+ *   6. Every remaining rupee gets a job: under-funded goals and the emergency fund are topped up
+ *      first, then the rest is split between extra savings and flexible spending, so nothing sits
+ *      idle as an "unallocated" balance (only sub-₹100 rounding is left over).
+ * Essentials use the user's own estimate, else their recent actual spending, else a profile default.
  * The 50/30/20 rule is deliberately NOT applied blindly: shares adapt to living situation,
  * income stability, debt load, emergency-fund coverage and stated preferences.
  */
 import { Decimal, floorTo, min, money, percent, sum, ZERO } from '../../../common/utils/money';
 
-export const ENGINE_VERSION = '1.0.0';
+export const ENGINE_VERSION = '2.0.0';
 
 export type Kind = 'EXPENSE' | 'SAVINGS' | 'INVESTMENT';
 export type Level = 'LOW' | 'MODERATE' | 'HIGH';
@@ -55,8 +58,14 @@ export interface EngineProfile {
   transportMode?: 'WALK_CYCLE' | 'PUBLIC_TRANSPORT' | 'TWO_WHEELER' | 'CAR' | 'CAB_AUTO' | 'MIXED' | null;
 }
 
+export type EssentialSlug = 'food' | 'transport' | 'utilities' | 'mobile_internet';
+
 export interface EngineInput {
   totalIncome: Decimal;
+  /** ISO currency for explanation text; defaults to INR. */
+  currency?: string;
+  /** Average monthly actual spending per essential category over recent months that had any. */
+  history?: Partial<Record<EssentialSlug, { average: Decimal; months: number }>>;
   commitments: EngineCommitment[];
   profile: EngineProfile;
   goals: EngineGoal[];
@@ -140,21 +149,31 @@ const ENTERTAINMENT_SHARE: Record<Level, number> = { LOW: 0.04, MODERATE: 0.07, 
 const SHOPPING_SHARE: Record<Level, number> = { LOW: 0.05, MODERATE: 0.08, HIGH: 0.12 };
 const DINING_SHARE = 0.06;
 const BUFFER_SHARE = 0.05;
-const GOALS_CAP_SHARE = 0.25;
+/** First pass for goals; anything left after the other priorities tops them up further (step 6). */
+const GOALS_CAP_SHARE = 0.5;
+/** Of the money still left at the end, the share that goes to savings (the rest becomes flexible spending). */
+const SWEEP_SAVINGS_SHARE = 0.5;
 
 const EMI_STRESS_SHARE = 40; // % of income
 const HOUSING_HIGH_SHARE = 40; // % of income
 const MIN_INVESTMENT = new Decimal(500); // common minimum monthly SIP size
 const STEP = 100; // engine suggestions are whole hundreds, rounded down
 
-const ESSENTIAL_SLUGS = ['food', 'transport', 'utilities', 'mobile_internet'] as const;
+const ESSENTIAL_SLUGS: readonly EssentialSlug[] = ['food', 'transport', 'utilities', 'mobile_internet'];
 
-const fmt = (d: Decimal) =>
-  `₹${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(d.toNumber())}`;
+let currencyCode = 'INR';
+const fmt = (d: Decimal) => {
+  try {
+    return new Intl.NumberFormat('en-IN', { style: 'currency', currency: currencyCode, maximumFractionDigits: 2, minimumFractionDigits: 0 }).format(d.toNumber());
+  } catch {
+    return `${currencyCode} ${d.toFixed(2)}`;
+  }
+};
 
 // ───────────────────────────── engine ─────────────────────────────
 
 export function generateBudget(input: EngineInput): EngineResult {
+  currencyCode = input.currency ?? 'INR';
   const income = money(input.totalIncome);
   const allocations: EngineAllocation[] = [];
   const warnings: EngineWarning[] = [];
@@ -208,7 +227,7 @@ export function generateBudget(input: EngineInput): EngineResult {
       continue;
     }
     if (fixedSlugs.has(slug)) continue; // already covered by a fixed commitment
-    const estimate = defaultEssential(slug, income, p, hasHostelFees);
+    const estimate = historyEssential(input.history?.[slug]) ?? defaultEssential(slug, income, p, hasHostelFees);
     if (!estimate) continue;
     allocations.push({
       key: `essential:${slug}`,
@@ -369,8 +388,10 @@ export function generateBudget(input: EngineInput): EngineResult {
     .sort((a, b) => a.priority - b.priority || a.name.localeCompare(b.name));
   let goalsBudget = min(surplus.times(GOALS_CAP_SHARE), pool);
   let goalsDesired = ZERO;
+  const goalPaceById = new Map<string, Decimal>();
   for (const goal of goals) {
-    const desired = min(goal.monthlyTarget ?? goal.requiredMonthly ?? goal.remaining.dividedBy(12), goal.remaining);
+    const desired = goalPace(goal);
+    goalPaceById.set(goal.id, floorTo(desired, STEP));
     goalsDesired = goalsDesired.plus(desired);
     const amount = floorTo(min(desired, goalsBudget), STEP);
     if (amount.lessThanOrEqualTo(0)) continue;
@@ -389,14 +410,6 @@ export function generateBudget(input: EngineInput): EngineResult {
       explanation: amount.lessThan(floorTo(desired, STEP))
         ? `Your goal needs about ${fmt(desired)}/month; ${fmt(amount)} fits alongside your other priorities this month.`
         : `Keeps "${goal.name}" on its planned pace (${fmt(desired)}/month).`,
-    });
-  }
-  const goalsAllocated = sum(allocations.filter((a) => a.key.startsWith('savings:goal:')).map((a) => a.amount));
-  if (goals.length && goalsAllocated.lessThan(floorTo(goalsDesired, STEP))) {
-    warnings.push({
-      code: 'GOALS_UNDERFUNDED',
-      severity: 'warning',
-      message: `Your goals need about ${fmt(goalsDesired)}/month but ${fmt(goalsAllocated)} fits this month. Consider extending target dates or lowering targets.`,
     });
   }
 
@@ -467,23 +480,108 @@ export function generateBudget(input: EngineInput): EngineResult {
     }
   }
 
-  // 5e. Miscellaneous buffer for irregular small costs.
+  // 5e. Flexible spending: a buffer for irregular costs (topped up again in step 6).
   const buffer = take(surplus.times(BUFFER_SHARE));
-  if (buffer.greaterThan(0)) {
-    allocations.push({
-      key: 'buffer:other',
-      categorySlug: 'other',
-      label: 'Other Expenses',
-      kind: 'EXPENSE',
-      amount: buffer,
+  const flexible: EngineAllocation = {
+    key: 'buffer:other',
+    categorySlug: 'other',
+    label: 'Flexible spending',
+    kind: 'EXPENSE',
+    amount: buffer,
+    isMandatory: false,
+    source: 'ENGINE',
+    tier: 'buffer',
+    explanation: 'For anything unplanned: repairs, gifts, medicines or a treat. Spend it freely; it’s already accounted for.',
+  };
+
+  // 6. Give every remaining rupee a job.
+  const byKey = (key: string) => allocations.find((a) => a.key === key);
+  const topUp = (key: string, amount: Decimal, note: string, create: () => EngineAllocation) => {
+    if (amount.lessThanOrEqualTo(0)) return;
+    const existing = byKey(key);
+    if (existing) {
+      existing.amount = existing.amount.plus(amount);
+      existing.explanation = `${existing.explanation} ${note}`;
+    } else {
+      allocations.push(create());
+    }
+    pool = pool.minus(amount);
+  };
+
+  // 6a. Bring under-funded goals up to their planned pace, highest priority first.
+  for (const goal of goals) {
+    const key = `savings:goal:${goal.id}`;
+    const current = byKey(key)?.amount ?? ZERO;
+    const extra = floorTo(min(Decimal.max(goalPaceById.get(goal.id)!.minus(current), 0), pool), STEP);
+    topUp(key, extra, `Topped up by ${fmt(extra)} from money left over this month.`, () => ({
+      key,
+      categorySlug: 'goal_savings',
+      label: `Goal: ${goal.name}`,
+      kind: 'SAVINGS',
+      amount: extra,
       isMandatory: false,
       source: 'ENGINE',
-      tier: 'buffer',
-      explanation: 'A small buffer for irregular costs such as repairs, gifts or medicines.',
+      tier: 'savings',
+      savingsGoalId: goal.id,
+      explanation: `Keeps "${goal.name}" moving (${fmt(goalPaceById.get(goal.id)!)}/month planned).`,
+    }));
+  }
+
+  // 6b. Split what's left between savings and flexible spending.
+  const leftover = floorTo(pool, STEP);
+  if (leftover.greaterThan(0)) {
+    let toSave = floorTo(leftover.times(SWEEP_SAVINGS_SHARE), STEP);
+    const emergencyRoom = Decimal.max(emergencyNeed.minus(byKey('savings:emergency')?.amount ?? ZERO), 0);
+    const toEmergency = floorTo(min(toSave, emergencyRoom), STEP);
+    topUp('savings:emergency', toEmergency, `Plus ${fmt(toEmergency)} of this month’s spare money, so it grows faster.`, () => ({
+      key: 'savings:emergency',
+      categorySlug: 'emergency_fund',
+      label: 'Emergency Savings',
+      kind: 'SAVINGS',
+      amount: toEmergency,
+      isMandatory: false,
+      source: 'ENGINE',
+      tier: 'savings',
+      savingsGoalId: input.emergencyFund.goalId ?? undefined,
+      explanation: `Spare money this month, put toward a safety net of about ${emergencyMonths} months of essential costs (${fmt(emergencyTarget)}).`,
+    }));
+    toSave = toSave.minus(toEmergency);
+    if (toSave.greaterThan(0)) {
+      const canInvest = investRate > 0 && byKey('investment:monthly');
+      if (canInvest) {
+        topUp('investment:monthly', toSave, `Plus ${fmt(toSave)} of spare money this month.`, () => byKey('investment:monthly')!);
+      } else {
+        topUp('savings:extra', toSave, '', () => ({
+          key: 'savings:extra',
+          categorySlug: 'goal_savings',
+          label: 'Extra savings',
+          kind: 'SAVINGS',
+          amount: toSave,
+          isMandatory: false,
+          source: 'ENGINE',
+          tier: 'savings',
+          explanation: 'Money you don’t need this month. Move it to savings on payday, or put it toward a goal.',
+        }));
+      }
+    }
+    const rest = floorTo(pool, STEP);
+    if (rest.greaterThan(0)) {
+      flexible.amount = flexible.amount.plus(rest);
+      pool = pool.minus(rest);
+    }
+  }
+  if (flexible.amount.greaterThan(0)) allocations.push(flexible);
+
+  const goalsAllocated = sum(allocations.filter((a) => a.key.startsWith('savings:goal:')).map((a) => a.amount));
+  if (goals.length && goalsAllocated.lessThan(floorTo(goalsDesired, STEP))) {
+    warnings.push({
+      code: 'GOALS_UNDERFUNDED',
+      severity: 'warning',
+      message: `Your goals need about ${fmt(goalsDesired)}/month but ${fmt(goalsAllocated)} fits this month. Consider extending target dates or lowering targets.`,
     });
   }
 
-  // 6. Status & guidance.
+  // 7. Status & guidance.
   const savingsAndInvest = sum(allocations.filter((a) => a.kind !== 'EXPENSE').map((a) => a.amount));
   const savingsRate = percent(savingsAndInvest, income);
   const surplusShare = percent(surplus, income);
@@ -502,23 +600,49 @@ export function generateBudget(input: EngineInput): EngineResult {
     warnings.push({
       code: 'UNALLOCATED_BALANCE',
       severity: 'info',
-      message: `${fmt(unallocated)} is left unallocated as a flexible balance. Unspent money is not counted as savings until you transfer it to a goal.`,
+      message: `${fmt(unallocated)} is left over after rounding. Unspent money is not counted as savings until you transfer it to a goal.`,
     });
   }
   return finish(income, allocations, warnings, status, baseMetrics, surplus);
 }
 
+/** The monthly amount a goal should get: its own monthly target, else the pace its date needs, else a 12-month spread. */
+export function goalPace(goal: Pick<EngineGoal, 'remaining' | 'monthlyTarget' | 'requiredMonthly'>): Decimal {
+  return min(goal.monthlyTarget ?? goal.requiredMonthly ?? goal.remaining.dividedBy(12), goal.remaining);
+}
+
+/** Money formatted for explanation text in the given currency. */
+export function formatAmount(d: Decimal, currency = 'INR'): string {
+  const previous = currencyCode;
+  currencyCode = currency;
+  try {
+    return fmt(d);
+  } finally {
+    currencyCode = previous;
+  }
+}
+
 // ───────────────────────────── helpers ─────────────────────────────
 
-const ESSENTIAL_LABELS: Record<(typeof ESSENTIAL_SLUGS)[number], string> = {
+const ESSENTIAL_LABELS: Record<EssentialSlug, string> = {
   food: 'Food & Groceries',
   transport: 'Transportation',
   utilities: 'Bills & Utilities',
   mobile_internet: 'Mobile & Internet',
 };
 
+function historyEssential(h: { average: Decimal; months: number } | undefined): { amount: Decimal; explanation: string } | null {
+  if (!h || h.months < 1) return null;
+  const amount = floorTo(h.average, STEP);
+  if (amount.lessThanOrEqualTo(0)) return null;
+  return {
+    amount,
+    explanation: `Based on what you actually spent: about ${fmt(h.average)} a month over the last ${h.months === 1 ? 'month' : `${h.months} months`}. Edit it if this month will be different.`,
+  };
+}
+
 function defaultEssential(
-  slug: (typeof ESSENTIAL_SLUGS)[number],
+  slug: EssentialSlug,
   income: Decimal,
   p: EngineProfile,
   hasHostelFees: boolean,
@@ -596,6 +720,9 @@ function finish(
   >,
   surplus: Decimal,
 ): EngineResult {
+  // Present rows in a stable, readable order: obligations → essentials → savings → investments → spending.
+  const rank: Record<EngineAllocation['tier'], number> = { commitment: 0, essential: 1, savings: 2, investment: 3, discretionary: 4, buffer: 5 };
+  allocations.sort((a, b) => rank[a.tier] - rank[b.tier]);
   const totalAllocated = sum(allocations.map((a) => a.amount));
   const savings = sum(allocations.filter((a) => a.kind === 'SAVINGS').map((a) => a.amount));
   const investments = sum(allocations.filter((a) => a.kind === 'INVESTMENT').map((a) => a.amount));

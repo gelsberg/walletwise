@@ -7,6 +7,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -27,16 +28,25 @@ import { CreateCommitmentDto } from '../../commitments/dto/commitment.dto';
 import { CreateSalaryDto } from '../../salary/dto/salary.dto';
 import { CreateGoalDto } from '../../savings-goals/dto/goal.dto';
 
-/** Currencies the UI can format today. Budget heuristics are relative to income, so they are currency-neutral. */
-export const SUPPORTED_CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD'] as const;
+/** Every ISO 4217 currency the runtime can format. Budget heuristics are relative to income, so they are currency-neutral. */
+export const SUPPORTED_CURRENCIES: readonly string[] = Intl.supportedValuesOf('currency');
 
 const trim = () => Transform(({ value }) => (typeof value === 'string' ? value.trim() : value));
 
 export class UpdateProfileDto {
+  /** Prefer dateOfBirth: when it is sent, ageRange is derived from it and this field is ignored. */
   @IsOptional() @IsEnum(AgeRange) ageRange?: AgeRange | null;
+  /** YYYY-MM-DD. */
+  @IsOptional() @IsString() @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'dateOfBirth must be YYYY-MM-DD' }) dateOfBirth?: string | null;
   @IsOptional() @IsEnum(EmploymentStatus) employmentStatus?: EmploymentStatus | null;
   @IsOptional() @IsString() @trim() @MaxLength(80) occupation?: string | null;
+  /** ISO 3166-1 alpha-2. */
+  @IsOptional() @IsString() @Matches(/^[A-Z]{2}$/, { message: 'country must be a 2-letter ISO code' }) country?: string;
+  /** Subdivision code within the country; the server stores its display name in `state`. */
+  @IsOptional() @IsString() @Matches(/^[A-Z0-9]{1,10}$/, { message: 'stateCode is not valid' }) stateCode?: string | null;
   @IsOptional() @IsString() @trim() @MaxLength(80) city?: string | null;
+  /** International format, e.g. +91 98765 43210; stored as E.164. */
+  @IsOptional() @IsString() @MaxLength(24) phone?: string | null;
   @IsOptional() @IsEnum(IncomeType) incomeType?: IncomeType | null;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(31) salaryPayDay?: number | null;
   @IsOptional() @IsEnum(SalaryStability) salaryStability?: SalaryStability | null;

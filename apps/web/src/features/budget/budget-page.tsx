@@ -41,6 +41,7 @@ import { invalidateFinance } from '@/lib/query';
 import type { Allocation, AllocationSummary, BudgetPlan, BudgetVersion, Kind, SalaryRecord } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { cleanMoney } from '@/lib/validation';
+import { AllocationProgressList, MonthGuide } from './month-guide';
 
 export interface EditableAllocation {
   key: string;
@@ -216,8 +217,6 @@ function ApprovedView({ plan, version, onPlan }: { plan: BudgetPlan; version: Bu
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
-  const selected = version.allocations.filter((a) => a.isSelected);
-  const excluded = version.allocations.filter((a) => !a.isSelected);
   return (
     <div className="grid gap-4">
       <Card>
@@ -229,7 +228,7 @@ function ApprovedView({ plan, version, onPlan }: { plan: BudgetPlan; version: Bu
             <div className="min-w-0">
               <p className="font-semibold">Your {plan.label} budget is approved</p>
               <p className="mt-0.5 max-w-xl text-sm text-muted-foreground">
-                Approved on {formatDate(version.approvedAt)}. Editing makes a new version, so this one stays on record.
+                {version.note ? `${version.note} ` : ''}Approved on {formatDate(version.approvedAt)}. Editing makes a new version, so this one stays on record.
               </p>
             </div>
           </div>
@@ -256,45 +255,8 @@ function ApprovedView({ plan, version, onPlan }: { plan: BudgetPlan; version: Bu
           </div>
         </CardContent>
       </Card>
-      <SummaryStrip income={version.totalIncome} allocated={version.totalAllocated} unallocated={version.unallocated} percent={version.summary.allocatedPercent} summary={version.summary} />
-      <Card>
-        <CardHeader>
-          <CardTitle>Allocations</CardTitle>
-          <CardDescription>
-            Track progress against this plan in <Link className="font-medium text-iris-strong underline-offset-4 hover:underline" to={`/portfolio?year=${plan.year}&month=${plan.month}`}>My Portfolio</Link>.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <ul className="divide-y">
-            {selected.map((a) => (
-              <li key={a.id} className="flex items-center gap-3 py-3">
-                <CategoryIcon icon={a.category.icon} />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium">
-                    {a.label}
-                    {a.isMandatory && <RequiredMark />}
-                  </p>
-                  <p className="text-xs text-muted-foreground">{KIND_LABEL[a.kind]}</p>
-                </div>
-                <Amount value={a.amount} className="text-sm font-semibold" />
-              </li>
-            ))}
-          </ul>
-          {excluded.length > 0 && (
-            <div className="mt-4 rounded-lg bg-muted/60 p-3 text-sm">
-              <p className="font-medium">Excluded this month</p>
-              <ul className="mt-1 text-muted-foreground">
-                {excluded.map((a) => (
-                  <li key={a.id}>
-                    {a.label}
-                    {a.exclusionReason && ` — ${a.exclusionReason}`}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      <MonthGuide plan={plan} version={version} currency={plan.currency} />
+      <AllocationProgressList plan={plan} version={version} currency={plan.currency} />
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import * as React from 'react';
 import { useForm } from 'react-hook-form';
+import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { ConfirmDialog, Field } from '@/components/common';
@@ -9,8 +10,10 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input, NativeSelect, Textarea } from '@/components/ui/input';
 import { MoneyInput } from '@/components/ui/money-input';
+import { Switch } from '@/components/ui/switch';
 import { api, errorMessage } from '@/lib/api';
-import { formatMoney, todayIso } from '@/lib/format';
+import { announceBudgetUpdates, type BudgetGoalUpdate } from '@/lib/budget-updates';
+import { currentYearMonth, formatMoney, monthName, todayIso } from '@/lib/format';
 import { invalidateFinance } from '@/lib/query';
 import type { Goal } from '@/lib/types';
 import { moneyField, optionalMoneyField, pastOrTodayDate } from '@/lib/validation';
@@ -41,7 +44,10 @@ type GoalOut = z.output<typeof goalSchema>;
 
 export function GoalFormDialog({ goal, open, onOpenChange }: { goal: Goal | null; open: boolean; onOpenChange: (o: boolean) => void }) {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const form = useForm<GoalIn, unknown, GoalOut>({ resolver: zodResolver(goalSchema) });
+  const [addToBudget, setAddToBudget] = React.useState(true);
+  const thisMonth = monthName(currentYearMonth().month);
   React.useEffect(() => {
     if (!open) return;
     form.reset({
@@ -54,6 +60,7 @@ export function GoalFormDialog({ goal, open, onOpenChange }: { goal: Goal | null
       initialSaved: '',
       notes: goal?.notes ?? '',
     });
+    setAddToBudget(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, goal]);
   const mutation = useMutation({
@@ -64,13 +71,15 @@ export function GoalFormDialog({ goal, open, onOpenChange }: { goal: Goal | null
           body: { name: v.name, type: v.type, targetAmount: v.targetAmount, monthlyTarget: v.monthlyTarget || null, targetDate: v.targetDate || null, priority: v.priority, notes: v.notes },
         });
       }
-      return api('/goals', {
+      return api<{ budgetUpdates?: BudgetGoalUpdate[] }>('/goals', {
         method: 'POST',
-        body: { ...v, monthlyTarget: v.monthlyTarget || undefined, targetDate: v.targetDate || undefined, initialSaved: v.initialSaved || undefined, notes: v.notes || undefined },
+        body: { ...v, monthlyTarget: v.monthlyTarget || undefined, targetDate: v.targetDate || undefined, initialSaved: v.initialSaved || undefined, notes: v.notes || undefined, addToBudget },
       });
     },
-    onSuccess: async () => {
-      toast.success(goal ? 'Goal updated' : 'Goal created');
+    onSuccess: async (result, v) => {
+      const updates = (result as { budgetUpdates?: BudgetGoalUpdate[] } | undefined)?.budgetUpdates;
+      if (!updates?.length) toast.success(goal ? 'Goal updated' : 'Goal created');
+      announceBudgetUpdates(updates, v.name, navigate);
       onOpenChange(false);
       await invalidateFinance(queryClient);
     },
@@ -120,6 +129,15 @@ export function GoalFormDialog({ goal, open, onOpenChange }: { goal: Goal | null
             <Field label="Notes" htmlFor="g-notes" optional className="col-span-2">
               <Textarea id="g-notes" rows={2} {...form.register('notes')} />
             </Field>
+            {!goal && (
+              <label className="col-span-2 flex items-start justify-between gap-4 rounded-xl border bg-muted/40 px-3.5 py-3">
+                <span>
+                  <span className="block text-sm font-medium">Add to my {thisMonth} budget</span>
+                  <span className="block text-xs text-muted-foreground">Sets aside the monthly amount from money that isn’t planned yet or from flexible spending. Your commitments are never touched.</span>
+                </span>
+                <Switch checked={addToBudget} onCheckedChange={setAddToBudget} aria-label={`Add to my ${thisMonth} budget`} />
+              </label>
+            )}
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
@@ -197,9 +215,11 @@ export type GoalRemoval = { goal: Pick<Goal, 'id' | 'name' | 'savedAmount'>; mod
 /** Confirms archiving (history kept) or permanently deleting (history erased) a goal. */
 export function GoalRemovalDialog({ removal, onClose, onDeleted }: { removal: GoalRemoval; onClose: () => void; onDeleted?: () => void }) {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const mutation = useMutation({
-    mutationFn: ({ goal, mode }: NonNullable<GoalRemoval>) => api(mode === 'delete' ? `/goals/${goal.id}/permanent` : `/goals/${goal.id}`, { method: 'DELETE' }),
-    onSuccess: async (_data, { goal, mode }) => {
+    mutationFn: ({ goal, mode }: NonNullable<GoalRemoval>) =>
+      api<{ budgetUpdates?: BudgetGoalUpdate[] }>(mode === 'delete' ? `/goals/${goal.id}/permanent` : `/goals/${goal.id}`, { method: 'DELETE' }),
+    onSuccess: async (data, { goal, mode }) => {
       onClose();
       if (mode === 'delete') {
         // Drop the cached detail first so an open detail page doesn't refetch a goal that no longer exists.
@@ -207,6 +227,7 @@ export function GoalRemovalDialog({ removal, onClose, onDeleted }: { removal: Go
         onDeleted?.();
       }
       toast.success(mode === 'delete' ? `“${goal.name}” deleted` : `“${goal.name}” archived`);
+      announceBudgetUpdates(data?.budgetUpdates, goal.name, navigate);
       await invalidateFinance(queryClient);
     },
     onError: (e) => toast.error(errorMessage(e)),

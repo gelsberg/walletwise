@@ -7,9 +7,9 @@ import {
   Prisma,
 } from '@prisma/client';
 import { AuditService } from '../../audit/audit.service';
-import { money, monthlyEquivalent, sum, toMoneyString } from '../../common/utils/money';
+import { Decimal, money, monthlyEquivalent, sum, toMoneyString } from '../../common/utils/money';
 import { assertFound } from '../../common/utils/ownership';
-import { monthLabel, todayInZone } from '../../common/utils/period';
+import { addMonths, monthLabel, monthRangeWhere, todayInZone, yearMonthOf } from '../../common/utils/period';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CategoriesService } from '../categories/categories.service';
 import { systemCategoryId } from '../categories/system-categories';
@@ -18,7 +18,8 @@ import { SalaryService } from '../salary/salary.service';
 import { computeGoalProgress } from '../savings-goals/goal-progress';
 import { AllocationInputDto, UpdateDraftDto } from './dto/budget.dto';
 import { AllocationForValidation, summariseAllocations } from './engine/allocation-validator';
-import { EngineInput, EngineResult, generateBudget } from './engine/budget-engine';
+import { EngineInput, EngineResult, EssentialSlug, formatAmount, generateBudget, goalPace } from './engine/budget-engine';
+import { GoalSyncOutcome, SyncAllocation, syncGoalAllocation } from './engine/goal-sync';
 
 type AllocationWithCategory = BudgetAllocation & { category: Category };
 type VersionFull = BudgetPlanVersion & { allocations: AllocationWithCategory[] };
@@ -33,6 +34,18 @@ interface StoredSuggestion {
   explanation: string;
   savingsGoalId: string | null;
   sortOrder: number;
+}
+
+export interface BudgetGoalUpdate {
+  planId: string;
+  year: number;
+  month: number;
+  label: string;
+  /** Whether the change went into an open draft or a new approved version. */
+  target: 'draft' | 'approved';
+  outcome: GoalSyncOutcome['kind'];
+  amount: string | null;
+  requested: string | null;
 }
 
 const versionInclude = {
@@ -345,14 +358,156 @@ export class BudgetService {
     return this.get(userId, planId);
   }
 
+  // ───────────────────────── goals ↔ budgets ─────────────────────────
+
+  /**
+   * Reflects a goal in this month's and any later months' budgets, without regenerating them.
+   * An open draft is edited in place; an approved budget gets a new approved version (the previous one
+   * is kept as history) with a note saying what changed. `remove` takes the goal out instead.
+   */
+  async syncGoal(userId: string, goalId: string, mode: 'apply' | 'remove' = 'apply'): Promise<BudgetGoalUpdate[]> {
+    const [goal, pref] = await Promise.all([
+      this.prisma.savingsGoal.findFirst({ where: { id: goalId, userId }, include: { contributions: true } }),
+      this.prisma.userPreference.findUnique({ where: { userId } }),
+    ]);
+    if (!goal) return [];
+    const currency = pref?.currency ?? 'INR';
+    const today = todayInZone(pref?.timezone);
+    const current = yearMonthOf(today);
+    let monthly: Prisma.Decimal | null = null;
+    if (mode === 'apply' && goal.status === 'ACTIVE' && goal.type !== 'EMERGENCY_FUND') {
+      const progress = computeGoalProgress({ targetAmount: goal.targetAmount, monthlyTarget: goal.monthlyTarget, targetDate: goal.targetDate, contributions: goal.contributions, today });
+      monthly = goalPace({ remaining: progress.remaining, monthlyTarget: goal.monthlyTarget ? money(goal.monthlyTarget) : null, requiredMonthly: progress.requiredMonthly });
+      if (monthly.lessThanOrEqualTo(0)) monthly = null;
+    }
+
+    const plans = await this.prisma.budgetPlan.findMany({
+      where: { userId, OR: [{ year: { gt: current.year } }, { year: current.year, month: { gte: current.month } }] },
+      include: { versions: { where: { status: { in: ['DRAFT', 'APPROVED'] } }, include: versionInclude } },
+      orderBy: [{ year: 'asc' }, { month: 'asc' }],
+    });
+    const updates: BudgetGoalUpdate[] = [];
+    for (const plan of plans) {
+      const draft = plan.versions.find((v) => v.status === 'DRAFT');
+      const approved = plan.versions.find((v) => v.id === plan.approvedVersionId);
+      const version = draft ?? approved;
+      if (!version) continue;
+      const { allocations, outcome } = syncGoalAllocation(
+        version.allocations.map((a) => this.toSyncAllocation(a)),
+        money(version.totalIncome),
+        { goalId, goalName: goal.name, monthly, goalCategoryId: systemCategoryId('goal_savings'), flexibleCategoryId: systemCategoryId('other') },
+        (d) => formatAmount(d, currency),
+      );
+      const label = monthLabel({ year: plan.year, month: plan.month });
+      const update: BudgetGoalUpdate = {
+        planId: plan.id,
+        year: plan.year,
+        month: plan.month,
+        label,
+        target: draft ? 'draft' : 'approved',
+        outcome: outcome.kind,
+        amount: 'amount' in outcome ? toMoneyString(outcome.amount) : null,
+        requested: 'requested' in outcome ? toMoneyString(outcome.requested) : null,
+      };
+      if (outcome.kind === 'unchanged') continue;
+      updates.push(update);
+      if (outcome.kind === 'no_room') continue;
+
+      const note = this.goalChangeNote(goal.name, outcome, currency);
+      await this.prisma.$transaction(async (tx) => {
+        if (draft) {
+          await tx.budgetAllocation.deleteMany({ where: { versionId: draft.id } });
+          await tx.budgetAllocation.createMany({ data: allocations.map((a) => this.fromSyncAllocation(draft.id, a)) });
+          await this.refreshTotals(tx, draft.id);
+        } else {
+          const next = await tx.budgetPlanVersion.create({
+            data: {
+              budgetPlanId: plan.id,
+              versionNumber: Math.max(...plan.versions.map((v) => v.versionNumber), 0) + 1,
+              basedOnVersion: approved!.versionNumber,
+              status: 'APPROVED',
+              approvedAt: new Date(),
+              totalIncome: approved!.totalIncome,
+              totalAllocated: approved!.totalAllocated,
+              unallocated: approved!.unallocated,
+              engineVersion: approved!.engineVersion,
+              engineInputs: approved!.engineInputs as Prisma.InputJsonValue,
+              warnings: approved!.warnings as Prisma.InputJsonValue,
+              note,
+            },
+          });
+          await tx.budgetAllocation.createMany({ data: allocations.map((a) => this.fromSyncAllocation(next.id, a)) });
+          await this.refreshTotals(tx, next.id);
+          await tx.budgetPlanVersion.update({ where: { id: approved!.id }, data: { status: 'SUPERSEDED' } });
+          await tx.budgetPlan.update({ where: { id: plan.id }, data: { approvedVersionId: next.id } });
+        }
+        await this.audit.log('budget.goal_synced', userId, { type: 'BudgetPlan', id: plan.id }, { goalId, outcome: outcome.kind }, tx);
+      });
+    }
+    return updates;
+  }
+
+  private goalChangeNote(name: string, outcome: GoalSyncOutcome, currency: string): string {
+    const f = (d: Prisma.Decimal) => formatAmount(d, currency);
+    switch (outcome.kind) {
+      case 'added':
+      case 'increased':
+        return `${outcome.kind === 'added' ? 'Added' : 'Raised'} goal “${name}” to ${f(outcome.amount)}/month, from ${outcome.fundedFrom.join(' and ')}.`;
+      case 'decreased':
+        return `Lowered goal “${name}” to ${f(outcome.amount)}/month; ${f(outcome.freed)} moved to flexible spending.`;
+      case 'removed':
+        return `Removed goal “${name}”; ${f(outcome.freed)} moved to flexible spending.`;
+      default:
+        return '';
+    }
+  }
+
+  private toSyncAllocation(a: AllocationWithCategory): SyncAllocation {
+    return {
+      id: a.id,
+      categoryId: a.categoryId,
+      categorySlug: a.category.slug,
+      savingsGoalId: a.savingsGoalId,
+      label: a.label,
+      kind: a.kind,
+      amount: money(a.amount),
+      suggestedAmount: a.suggestedAmount ? money(a.suggestedAmount) : null,
+      isMandatory: a.isMandatory,
+      isSelected: a.isSelected,
+      exclusionReason: a.exclusionReason,
+      source: a.source,
+      explanation: a.explanation,
+      sortOrder: a.sortOrder,
+    };
+  }
+
+  private fromSyncAllocation(versionId: string, a: SyncAllocation): Prisma.BudgetAllocationCreateManyInput {
+    return {
+      versionId,
+      categoryId: a.categoryId,
+      savingsGoalId: a.savingsGoalId,
+      label: a.label,
+      kind: a.kind,
+      amount: a.amount,
+      suggestedAmount: a.suggestedAmount,
+      isMandatory: a.isMandatory,
+      isSelected: a.isSelected,
+      exclusionReason: a.exclusionReason,
+      source: a.source,
+      explanation: a.explanation,
+      sortOrder: a.sortOrder,
+    };
+  }
+
   // ───────────────────────── engine wiring ─────────────────────────
 
   async runEngine(userId: string, year: number, month: number, totalIncome: Prisma.Decimal) {
-    const [commitments, profile, goals, pref] = await Promise.all([
+    const [commitments, profile, goals, pref, history] = await Promise.all([
       this.commitments.activeForMonth(userId, year, month),
       this.prisma.userProfile.findUnique({ where: { userId } }),
       this.prisma.savingsGoal.findMany({ where: { userId, status: 'ACTIVE' }, include: { contributions: true } }),
       this.prisma.userPreference.findUnique({ where: { userId } }),
+      this.essentialSpendingHistory(userId, year, month),
     ]);
     const today = todayInZone(pref?.timezone);
     const goalStates = goals.map((g) => ({
@@ -368,6 +523,8 @@ export class BudgetService {
     const emergencyGoals = goalStates.filter((s) => s.goal.type === 'EMERGENCY_FUND');
     const engineInput: EngineInput = {
       totalIncome,
+      currency: pref?.currency ?? 'INR',
+      history,
       commitments: commitments.map((c) => ({
         id: c.id,
         name: c.name,
@@ -404,6 +561,26 @@ export class BudgetService {
       },
     };
     return { engineInput, result: generateBudget(engineInput) };
+  }
+
+  /** Average monthly spending per essential category over the 3 months before this one (months with any spending only). */
+  private async essentialSpendingHistory(userId: string, year: number, month: number): Promise<EngineInput['history']> {
+    const slugs: EssentialSlug[] = ['food', 'transport', 'utilities', 'mobile_internet'];
+    const ids = new Map(slugs.map((slug) => [systemCategoryId(slug), slug]));
+    const ym = { year, month };
+    const rows = await this.prisma.transaction.groupBy({
+      by: ['categoryId', 'year', 'month'],
+      where: { userId, type: 'EXPENSE', deletedAt: null, categoryId: { in: [...ids.keys()] }, ...monthRangeWhere(addMonths(ym, -3), addMonths(ym, -1)) },
+      _sum: { amount: true },
+    });
+    const history: NonNullable<EngineInput['history']> = {};
+    for (const slug of slugs) {
+      const months = rows.filter((r) => ids.get(r.categoryId) === slug && r._sum.amount && money(r._sum.amount).greaterThan(0));
+      if (!months.length) continue;
+      const total = sum(months.map((r) => money(r._sum.amount!)));
+      history[slug] = { average: total.dividedBy(months.length) as Decimal, months: months.length };
+    }
+    return history;
   }
 
   private toSuggestions(result: EngineResult): StoredSuggestion[] {
