@@ -6,6 +6,7 @@ services:
     name: walletwise
     runtime: node
     plan: free
+    region: singapore # same AWS region as the Neon database (ap-southeast-1)
     autoDeploy: true
     buildCommand: >-
       npm ci --include=dev --no-audit --no-fund &&
