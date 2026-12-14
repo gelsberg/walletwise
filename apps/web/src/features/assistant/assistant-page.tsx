@@ -9,18 +9,21 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/input';
 import { Alert, Skeleton } from '@/components/ui/misc';
+import { useAuth } from '@/features/auth/auth-context';
+import { currencySymbol } from '@/lib/currencies';
 import { api, ApiError, errorMessage } from '@/lib/api';
 import { formatRelative } from '@/lib/format';
 import type { AssistantMessage } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
-const SUGGESTIONS = [
+/** Starter questions, with amounts in the user's own currency symbol. */
+const suggestionsFor = (symbol: string) => [
   'How much money do I have left?',
-  'Can I afford to spend ₹3,000 on shopping this month?',
+  `Can I afford to spend ${symbol}3,000 on shopping this month?`,
   'Which category am I overspending on?',
   'How much did I spend on food this month?',
   'Compare this month with last month',
-  'How can I save ₹5,000 every month?',
+  `How can I save ${symbol}5,000 every month?`,
   'How much should I keep aside for emergencies?',
   'Am I following my approved budget?',
 ];
@@ -55,6 +58,7 @@ function MessageText({ text }: { text: string }) {
 
 /** One chat. `/assistant` starts a new one; `/assistant/:id` reopens a saved conversation. */
 export function AssistantPage() {
+  const { user } = useAuth();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { id: routeId } = useParams<{ id: string }>();
@@ -180,7 +184,7 @@ export function AssistantPage() {
               <h2 className="mt-3 text-lg font-semibold">Ask about your money</h2>
               <p className="mt-1 text-sm text-muted-foreground">I look up your salary, budget, expenses and goals before answering — I never guess numbers.</p>
               <div className="mt-6 grid gap-2 sm:grid-cols-2">
-                {SUGGESTIONS.map((s) => (
+                {suggestionsFor(currencySymbol(user?.preferences.currency ?? 'INR')).map((s) => (
                   <button key={s} onClick={() => submit(s)} className="rounded-lg border bg-card px-3 py-2.5 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                     {s}
                   </button>

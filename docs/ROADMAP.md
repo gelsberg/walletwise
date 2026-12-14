@@ -51,3 +51,11 @@ Still open from Phase 1: a full screen-reader pass and colour-contrast measureme
 - **Compare months.** Budget history has a two-month comparison of spent and planned per category, biggest changes first, with an in-progress note for unfinished months. Rises and falls are marked with text and arrows, not colour alone.
 - **Alert levels.** Category alerts fire at each chosen level (default 70% and 90%, choose up to four from 50–90%); only the highest level crossed alerts, once per month. 100% is the over-budget alert, which now suggests where to cover the overspend from. Alerts show amounts in the user's currency, with what's left per day.
 - **Goal planning.** The goal form shows the monthly amount needed from target, amount already saved and date, with a "Use this" button. It counts months the same way the server does (the onboarding hint was off by one month; fixed).
+
+### Phase 3, done 2026-12-15
+- **Dashboard insights.** "What stands out" lists up to four plain sentences from the user's own data: overall spending vs the same point last month, the categories that changed most, spending the budget didn't plan for, and goal progress (or a goal falling behind). Comparisons are fair (this month so far vs last month up to the same day); small changes are skipped.
+- **Coming up.** Recurring payments and fixed monthly commitments due in the next 14 days, with a total (duplicates by name are merged).
+- **Monthly summary.** In the first week of a month, "November in review" shows income, spending vs plan, saved and savings rate, health, and categories that went over, with a link to the full report.
+- **Assistant.** Every amount is in the user's currency (tools, instructions, basic mode, suggested questions). Affordability answers show the working ("Food: planned − spent = left") and, when a purchase doesn't fit, a plan to save for it over 3 or 6 months. The AI is told to show calculations and to label recorded figures vs estimates.
+
+Not done in Phase 3: the brief's "hide or rearrange dashboard widgets" moved to Phase 4 as planned. The live site still runs the assistant in basic mode; full AI answers need an OpenAI key on Render (paid, optional).

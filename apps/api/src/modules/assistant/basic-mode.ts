@@ -1,3 +1,4 @@
+import { formatINR } from '../../common/utils/money';
 /**
  * "Basic mode" for Walletwise AI, used when no AI provider is configured or the provider fails.
  * It recognises common questions with simple patterns, calls the SAME backend tools the AI uses,
@@ -72,7 +73,11 @@ export async function answerInBasicMode(message: string, tools: AssistantToolsSe
       probably_affordable_no_budget: 'Probably, but you have no approved budget to check against.',
       not_affordable: 'No, it doesn’t fit this month.',
     };
-    return { content: `${lead[String(r.verdict)] ?? ''} ${r.explanation}`.trim(), toolsUsed: used };
+    const plan = r.savingsPlan as { months: number; perMonth: string }[] | null;
+    const saveUp = plan?.length
+      ? `\nTo buy it without breaking your plan, save ${plan.map((p) => `${p.perMonth} a month for ${p.months} months`).join(' or ')}. You can set that up as a savings goal.`
+      : '';
+    return { content: `${lead[String(r.verdict)] ?? ''} ${r.explanation}\n_How this was worked out: ${r.calculation}._${saveUp}`.trim(), toolsUsed: used };
   }
 
   // Simulations: save X every month / increase savings by X
@@ -84,7 +89,7 @@ export async function answerInBasicMode(message: string, tools: AssistantToolsSe
     const after = r.after as ToolResult;
     const insights = (r.insights as string[]).join(' ');
     return {
-      content: `Saving an extra ₹${amount.toLocaleString('en-IN')} a month would change your unallocated balance from ${before.remaining} to ${after.remaining} (savings ${before.savings} → ${after.savings}). ${insights}${
+      content: `Saving an extra ${formatINR(amount, ctx.currency)} a month would change your unallocated balance from ${before.remaining} to ${after.remaining} (savings ${before.savings} → ${after.savings}). ${insights}${
         String(after.remaining).startsWith('-') ? ' To make room, reduce discretionary categories like shopping or entertainment.' : ''
       } (Simulation only — nothing was changed.)`,
       toolsUsed: used,
@@ -96,7 +101,7 @@ export async function answerInBasicMode(message: string, tools: AssistantToolsSe
     const r = await run('compare_monthly_spending');
     const spending = r.spending as ToolResult;
     const changes = (r.categories as ToolResult[])
-      .filter((c) => c.change !== '+₹0' && c.change !== '-₹0')
+      .filter((c) => /[1-9]/.test(String(c.change))) // skip categories that didn't change
       .slice(0, 5)
       .map((c) => `• ${c.category}: ${c.change}`)
       .join('\n');
@@ -140,7 +145,7 @@ export async function answerInBasicMode(message: string, tools: AssistantToolsSe
     if (!rows.length) return { content: String(r.note ?? `No ${cat} spending recorded in ${r.month}.`), toolsUsed: used };
     return {
       content: rows
-        .map((c) => `${c.category}: spent ${c.spent} in ${r.month}${c.planned !== '₹0' ? ` of ${c.planned} planned (${c.remaining} left)` : ' (no budget set)'} across ${c.transactions} transaction(s).`)
+        .map((c) => `${c.category}: spent ${c.spent} in ${r.month}${/[1-9]/.test(String(c.planned)) ? ` of ${c.planned} planned (${c.remaining} left)` : ' (no budget set)'} across ${c.transactions} transaction(s).`)
         .join('\n'),
       toolsUsed: used,
     };

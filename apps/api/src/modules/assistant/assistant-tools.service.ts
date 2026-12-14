@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { formatINR, max, money, percent, toMoneyString, ZERO } from '../../common/utils/money';
+import { Decimal, formatINR, MoneyInput, max, money, percent, toMoneyString, ZERO } from '../../common/utils/money';
 import { addMonths, formatDateOnly, monthLabel, todayInZone, yearMonthOf, YearMonth } from '../../common/utils/period';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AnalyticsService } from '../analytics/analytics.service';
@@ -20,7 +20,12 @@ export interface ToolContext {
   userId: string;
   includeDescriptions: boolean;
   today: Date;
+  /** ISO currency for every amount the tools return. */
+  currency: string;
 }
+
+/** Amounts in the user's own currency, never a hard-coded rupee. */
+const fmt = (ctx: ToolContext, value: MoneyInput) => formatINR(value, ctx.currency);
 
 type Args = Record<string, unknown>;
 
@@ -145,6 +150,7 @@ export class AssistantToolsService {
       userId,
       includeDescriptions: pref.aiIncludeDescriptions,
       today: todayInZone(pref.timezone),
+      currency: pref.currency,
       aiEnabled: pref.aiEnabled,
       storeConversations: pref.aiStoreConversations,
     };
@@ -189,9 +195,9 @@ export class AssistantToolsService {
     return {
       month: monthLabel(ym),
       available: true,
-      takeHome: formatINR(income.takeHome),
-      additionalIncome: formatINR(income.additional),
-      totalIncome: formatINR(income.total),
+      takeHome: fmt(ctx, income.takeHome),
+      additionalIncome: fmt(ctx, income.additional),
+      totalIncome: fmt(ctx, income.total),
       totalIncomeValue: toMoneyString(income.total),
     };
   }
@@ -205,12 +211,12 @@ export class AssistantToolsService {
       month: monthLabel(ym),
       available: true,
       status: plan.approvedVersion ? `approved (version ${plan.approvedVersion.versionNumber})` : 'draft — not yet approved',
-      totalIncome: formatINR(version.totalIncome),
-      totalAllocated: formatINR(version.totalAllocated),
-      unallocated: formatINR(version.unallocated),
+      totalIncome: fmt(ctx, version.totalIncome),
+      totalAllocated: fmt(ctx, version.totalAllocated),
+      unallocated: fmt(ctx, version.unallocated),
       allocations: version.allocations
         .filter((a) => a.isSelected)
-        .map((a) => ({ category: a.label, type: a.kind.toLowerCase(), amount: formatINR(a.amount), mandatory: a.isMandatory, why: a.explanation })),
+        .map((a) => ({ category: a.label, type: a.kind.toLowerCase(), amount: fmt(ctx, a.amount), mandatory: a.isMandatory, why: a.explanation })),
       excluded: version.allocations.filter((a) => !a.isSelected).map((a) => ({ category: a.label, reason: a.exclusionReason })),
     };
   }
@@ -222,18 +228,18 @@ export class AssistantToolsService {
     return {
       month: snap.label,
       budgetStatus: snap.budget.status.toLowerCase(),
-      totalSpent: formatINR(snap.totals.actualExpenses),
-      totalPlanned: formatINR(snap.totals.plannedExpenses),
+      totalSpent: fmt(ctx, snap.totals.actualExpenses),
+      totalPlanned: fmt(ctx, snap.totals.plannedExpenses),
       categories: rows.map((r) => ({
         category: r.name,
-        planned: formatINR(r.planned),
-        spent: formatINR(r.actual),
-        remaining: formatINR(r.remaining),
+        planned: fmt(ctx, r.planned),
+        spent: fmt(ctx, r.actual),
+        remaining: fmt(ctx, r.remaining),
         percentUsed: r.percentUsed,
         status: r.status === 'over' ? 'over budget' : r.status === 'unplanned' ? 'spent without a budget' : r.status,
         transactions: r.transactionCount,
       })),
-      overBudget: snap.categories.filter((r) => r.status === 'over').map((r) => `${r.name} (over by ${formatINR(money(r.remaining).abs())})`),
+      overBudget: snap.categories.filter((r) => r.status === 'over').map((r) => `${r.name} (over by ${fmt(ctx, money(r.remaining).abs())})`),
       note: category && !rows.length ? `No spending or budget found for "${category}" in ${snap.label}.` : undefined,
     };
   }
@@ -243,15 +249,15 @@ export class AssistantToolsService {
     return {
       month: snap.label,
       incomeRecorded: snap.income.recorded,
-      income: formatINR(snap.income.total),
+      income: fmt(ctx, snap.income.total),
       budgetStatus: snap.budget.status.toLowerCase(),
-      plannedExpenses: formatINR(snap.totals.plannedExpenses),
-      spentSoFar: formatINR(snap.totals.actualExpenses),
-      remainingExpenseBudget: formatINR(snap.totals.remainingExpenseBudget),
-      unallocatedInBudget: snap.budget.unallocated ? formatINR(snap.budget.unallocated) : null,
-      actualSavings: formatINR(snap.totals.actualSavings),
-      actualInvestments: formatINR(snap.totals.actualInvestments),
-      leftInAccount: formatINR(snap.totals.leftInAccount),
+      plannedExpenses: fmt(ctx, snap.totals.plannedExpenses),
+      spentSoFar: fmt(ctx, snap.totals.actualExpenses),
+      remainingExpenseBudget: fmt(ctx, snap.totals.remainingExpenseBudget),
+      unallocatedInBudget: snap.budget.unallocated ? fmt(ctx, snap.budget.unallocated) : null,
+      actualSavings: fmt(ctx, snap.totals.actualSavings),
+      actualInvestments: fmt(ctx, snap.totals.actualInvestments),
+      leftInAccount: fmt(ctx, snap.totals.leftInAccount),
       leftInAccountNote: 'Income minus recorded expenses, savings and investments. Unspent money is not savings.',
       health: `${snap.health.label}${snap.health.score !== null ? ` (${snap.health.score}/100)` : ''}`,
       healthReasons: snap.health.reasons,
@@ -274,7 +280,7 @@ export class AssistantToolsService {
       descriptionsShared: ctx.includeDescriptions,
       transactions: items.map((t) => ({
         date: formatDateOnly(t.date),
-        amount: formatINR(t.amount),
+        amount: fmt(ctx, t.amount),
         type: t.type === 'REFUND' ? 'refund' : 'expense',
         category: t.category.name,
         paymentMethod: t.paymentMethod,
@@ -299,22 +305,22 @@ export class AssistantToolsService {
       goals: goals.items.map((g) => ({
         name: g.name,
         type: g.type.toLowerCase().replace('_', ' '),
-        target: formatINR(g.targetAmount),
-        saved: formatINR(g.savedAmount),
-        remaining: formatINR(g.remainingAmount),
+        target: fmt(ctx, g.targetAmount),
+        saved: fmt(ctx, g.savedAmount),
+        remaining: fmt(ctx, g.remainingAmount),
         progressPercent: g.progressPercent,
-        monthlyTarget: g.monthlyContributionTarget ? formatINR(g.monthlyContributionTarget) : null,
+        monthlyTarget: g.monthlyContributionTarget ? fmt(ctx, g.monthlyContributionTarget) : null,
         estimatedCompletion: g.estimatedCompletion ? `${g.estimatedCompletion.date} (estimate, not guaranteed)` : null,
       })),
       thisMonth: {
         month: snap.label,
-        plannedSavings: formatINR(snap.totals.plannedSavings),
-        actualSavings: formatINR(snap.totals.actualSavings),
-        plannedInvestments: formatINR(snap.totals.plannedInvestments),
-        actualInvestments: formatINR(snap.totals.actualInvestments),
+        plannedSavings: fmt(ctx, snap.totals.plannedSavings),
+        actualSavings: fmt(ctx, snap.totals.actualSavings),
+        plannedInvestments: fmt(ctx, snap.totals.plannedInvestments),
+        actualInvestments: fmt(ctx, snap.totals.actualInvestments),
       },
       emergencyFundGuide: metrics?.emergencyTarget
-        ? { suggestedTarget: formatINR(metrics.emergencyTarget), basis: 'About 6 months of essential costs (9 if income varies)' }
+        ? { suggestedTarget: fmt(ctx, metrics.emergencyTarget), basis: 'About 6 months of essential costs (9 if income varies)' }
         : null,
       note: goals.items.length ? undefined : 'No active savings goals.',
     };
@@ -338,30 +344,43 @@ export class AssistantToolsService {
     let explanation: string;
     if (snap.budget.status !== 'APPROVED') {
       verdict = freeCash.greaterThanOrEqualTo(price) ? 'probably_affordable_no_budget' : 'not_affordable';
-      explanation = `There is no approved budget for ${snap.label}. Money left in account after recorded spending is ${formatINR(leftInAccount)}.`;
+      explanation = `There is no approved budget for ${snap.label}. Money left in account after recorded spending is ${fmt(ctx, leftInAccount)}.`;
     } else if (categoryRemaining && categoryRemaining.greaterThanOrEqualTo(price)) {
       verdict = 'affordable_within_category_budget';
-      explanation = `${row!.name} has ${formatINR(categoryRemaining)} left, which covers ${formatINR(price)}.`;
+      explanation = `${row!.name} has ${fmt(ctx, categoryRemaining)} left, which covers ${fmt(ctx, price)}.`;
     } else if (categoryRemaining && categoryRemaining.plus(unallocated).greaterThanOrEqualTo(price)) {
       verdict = 'affordable_using_unallocated_balance';
-      explanation = `${row!.name} has ${formatINR(max(categoryRemaining, 0))} left; the rest would come from your unallocated ${formatINR(unallocated)}.`;
+      explanation = `${row!.name} has ${fmt(ctx, max(categoryRemaining, 0))} left; the rest would come from your unallocated ${fmt(ctx, unallocated)}.`;
     } else if (!row && unallocated.greaterThanOrEqualTo(price)) {
       verdict = 'affordable_using_unallocated_balance';
-      explanation = `Your budget has ${formatINR(unallocated)} unallocated, which covers it.`;
+      explanation = `Your budget has ${fmt(ctx, unallocated)} unallocated, which covers it.`;
     } else if (freeCash.greaterThanOrEqualTo(price)) {
       verdict = 'exceeds_budget_but_cash_available';
-      explanation = `It doesn't fit your approved budget, but after planned spending and savings you'd still have ${formatINR(freeCash.minus(price))} left. It would mean overspending the plan.`;
+      explanation = `It doesn't fit your approved budget, but after planned spending and savings you'd still have ${fmt(ctx, freeCash.minus(price))} left. It would mean overspending the plan.`;
     } else {
       verdict = 'not_affordable';
-      explanation = `It exceeds what's left after your planned spending and savings (${formatINR(max(freeCash, 0))}).`;
+      explanation = `It exceeds what's left after your planned spending and savings (${fmt(ctx, max(freeCash, 0))}).`;
     }
+    // Show the working, so the verdict can be checked.
+    const calculation = row
+      ? `${row.name}: planned ${fmt(ctx, row.planned)} − spent ${fmt(ctx, row.actual)} = ${fmt(ctx, money(row.remaining))} left`
+      : `Left in account ${fmt(ctx, leftInAccount)} − still planned (spending, savings and investments) ${fmt(ctx, committedButUnspent)} = ${fmt(ctx, freeCash)} free`;
+    // When it doesn't fit the plan, offer a way to save up for it instead of buying now.
+    const fitsPlan = verdict === 'affordable_within_category_budget' || verdict === 'affordable_using_unallocated_balance';
+    const roundUp = (d: Decimal) => d.dividedBy(100).ceil().times(100);
+    const savingsPlan = fitsPlan
+      ? null
+      : [3, 6].map((months) => ({ months, perMonth: fmt(ctx, roundUp(price.dividedBy(months))) }));
     return {
       month: snap.label,
-      purchase: formatINR(price),
+      purchase: fmt(ctx, price),
+      calculation,
+      savingsPlan,
+      figuresAre: 'recorded: from your salary, approved budget and expenses so far this month',
       category: row?.name ?? category ?? null,
-      categoryRemaining: categoryRemaining ? formatINR(categoryRemaining) : null,
-      unallocated: formatINR(unallocated),
-      leftInAccount: formatINR(leftInAccount),
+      categoryRemaining: categoryRemaining ? fmt(ctx, categoryRemaining) : null,
+      unallocated: fmt(ctx, unallocated),
+      leftInAccount: fmt(ctx, leftInAccount),
       verdict,
       explanation,
     };
@@ -386,8 +405,8 @@ export class AssistantToolsService {
       });
       return {
         basedOn: `${result.baselineSource} budget for ${result.period.label}`,
-        before: { remaining: formatINR(result.baseline.remainingBalance), savings: formatINR(result.baseline.savings), health: result.baseline.health },
-        after: { remaining: formatINR(result.scenario.remainingBalance), savings: formatINR(result.scenario.savings), health: result.scenario.health },
+        before: { remaining: fmt(ctx, result.baseline.remainingBalance), savings: fmt(ctx, result.baseline.savings), health: result.baseline.health },
+        after: { remaining: fmt(ctx, result.scenario.remainingBalance), savings: fmt(ctx, result.scenario.savings), health: result.scenario.health },
         goals: result.goals.map((g) => ({ goal: g.name, monthsBefore: g.monthsBefore, monthsAfter: g.monthsAfter })),
         insights: result.insights,
         note: 'Simulation only — nothing was changed.',
@@ -407,19 +426,19 @@ export class AssistantToolsService {
     ]);
     const diff = (x: string, y: string) => {
       const d = money(x).minus(y);
-      return `${d.isNegative() ? '-' : '+'}${formatINR(d.abs())}`;
+      return `${d.isNegative() ? '-' : '+'}${fmt(ctx, d.abs())}`;
     };
     const names = [...new Set([...sa.categories, ...sb.categories].map((c) => c.name))];
     return {
       monthA: sa.label,
       monthB: sb.label,
-      income: { [sa.label]: formatINR(sa.income.total), [sb.label]: formatINR(sb.income.total), change: diff(sa.income.total, sb.income.total) },
-      spending: { [sa.label]: formatINR(sa.totals.actualExpenses), [sb.label]: formatINR(sb.totals.actualExpenses), change: diff(sa.totals.actualExpenses, sb.totals.actualExpenses) },
-      savings: { [sa.label]: formatINR(sa.totals.actualSavings), [sb.label]: formatINR(sb.totals.actualSavings), change: diff(sa.totals.actualSavings, sb.totals.actualSavings) },
+      income: { [sa.label]: fmt(ctx, sa.income.total), [sb.label]: fmt(ctx, sb.income.total), change: diff(sa.income.total, sb.income.total) },
+      spending: { [sa.label]: fmt(ctx, sa.totals.actualExpenses), [sb.label]: fmt(ctx, sb.totals.actualExpenses), change: diff(sa.totals.actualExpenses, sb.totals.actualExpenses) },
+      savings: { [sa.label]: fmt(ctx, sa.totals.actualSavings), [sb.label]: fmt(ctx, sb.totals.actualSavings), change: diff(sa.totals.actualSavings, sb.totals.actualSavings) },
       categories: names.map((n) => {
         const x = sa.categories.find((c) => c.name === n)?.actual ?? '0';
         const y = sb.categories.find((c) => c.name === n)?.actual ?? '0';
-        return { category: n, [sa.label]: formatINR(x), [sb.label]: formatINR(y), change: diff(x, y) };
+        return { category: n, [sa.label]: fmt(ctx, x), [sb.label]: fmt(ctx, y), change: diff(x, y) };
       }),
       note: sa.elapsedFraction < 1 ? `${sa.label} is still in progress (${Math.round(sa.elapsedFraction * 100)}% of the month elapsed).` : undefined,
     };
@@ -446,8 +465,8 @@ export class AssistantToolsService {
       .filter((c) => c.avg.greaterThan(0) && c.actual.greaterThan(c.avg.times(1.5)) && c.actual.minus(c.avg).greaterThan(500))
       .map((c) => ({
         category: c.name,
-        thisMonth: formatINR(c.actual),
-        threeMonthAverage: formatINR(c.avg),
+        thisMonth: fmt(ctx, c.actual),
+        threeMonthAverage: fmt(ctx, c.avg),
         increasePercent: percent(c.actual.minus(c.avg), c.avg),
       }));
     const newCategories = thisMonth.items
@@ -458,14 +477,14 @@ export class AssistantToolsService {
       unusualSpending: unusual,
       newSpendingCategories: newCategories,
       largestExpenses: largest.map((t) => ({
-        amount: formatINR(t.amount),
+        amount: fmt(ctx, t.amount),
         // Raw decimal so the web app can format it in the user's display currency.
         amountValue: toMoneyString(t.amount),
         category: t.category.name,
         date: formatDateOnly(t.date),
         description: ctx.includeDescriptions ? t.description.slice(0, 60) : undefined,
       })),
-      totalThisMonth: formatINR(thisMonth.total),
+      totalThisMonth: fmt(ctx, thisMonth.total),
       historyAvailable: history.items.length > 0,
     };
   }

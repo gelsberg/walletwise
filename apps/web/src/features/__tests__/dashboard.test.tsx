@@ -69,4 +69,21 @@ describe('DashboardPage', () => {
     expect(await screen.findByText('Couldn’t load this', {}, { timeout: 4000 })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument();
   });
+
+  it('shows insights, upcoming payments and last month’s review from the server', async () => {
+    mockApi(
+      routes({
+        insights: [{ id: 'pace', tone: 'warning', text: 'You’ve spent 50% more than at this point in November 2026 (₹6,000 vs ₹4,000).', link: '/transactions' }],
+        upcoming: [{ id: 'r1', name: 'Netflix', amount: 649, amountText: '₹649', dueDate: '2099-01-01', source: 'recurring' }],
+        lastMonth: { label: 'November 2026', year: 2026, month: 11, income: '40000', spent: '30000', planned: '28000', saved: '6000', savingsRatePercent: 15, healthLabel: 'Watch your spending', overCategories: ['Shopping'] },
+      }),
+    );
+    renderWithProviders(<DashboardPage />);
+    expect(await screen.findByText('What stands out')).toBeInTheDocument();
+    expect(screen.getByText(/50% more than at this point in November 2026/)).toBeInTheDocument();
+    expect(screen.getByText('Coming up')).toBeInTheDocument();
+    expect(screen.getByText('Netflix')).toBeInTheDocument();
+    expect(screen.getByText('November 2026 in review')).toBeInTheDocument();
+    expect(screen.getByText('₹2,000 over plan')).toBeInTheDocument();
+  });
 });

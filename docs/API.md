@@ -95,7 +95,7 @@ Data: Countries States Cities Database (ODbL-1.0), shipped in `@countrystatecity
 |---|---|---|
 | GET | `/portfolio/:year/:month` | Income, budget status, totals (planned/actual expenses, savings, investments, remaining, left in account), category rows, savings rows, health |
 | GET | `/portfolio/:year?basis=` | Month-by-month for calendar or Indian FY |
-| GET | `/analytics/dashboard?year=&month=` | Snapshot + 6-month trend + categories + goals + recent expenses |
+| GET | `/analytics/dashboard?year=&month=` | Snapshot + 6-month trend + categories + goals + recent expenses, plus `insights[]` (`{ id, tone: good\|warning\|info, text, link? }`, from `dashboard-insights.ts`; this month so far vs last month up to the same day, changes under ₹500 or 20% left out), `upcoming[]` (recurring payments and fixed monthly commitments with a due day, next 14 days, current month only) and `lastMonth` (a review of the previous month, first 7 days of a month only) |
 | GET | `/analytics/monthly?period=` | Totals + comparison with previous equal period |
 | GET | `/analytics/categories?period=` | Spending by category |
 | GET | `/analytics/trends?period=` | Monthly series |

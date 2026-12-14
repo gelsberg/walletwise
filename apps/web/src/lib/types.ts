@@ -422,6 +422,23 @@ export interface Dashboard {
   goals: Goal[];
   goalTotals: { target: Money; saved: Money; activeCount: number };
   recentTransactions: (Pick<Transaction, 'id' | 'description' | 'amount' | 'type' | 'date' | 'paymentMethod'> & { category: CategoryRef })[];
+  /** Plain-language observations from the user's own data (server-generated). */
+  insights: { id: string; tone: 'good' | 'warning' | 'info'; text: string; link?: string }[];
+  /** Recurring payments and fixed commitments due in the next 14 days (current month only). */
+  upcoming: { id: string; name: string; amount: number; amountText: string; dueDate: string; source: 'recurring' | 'commitment' }[];
+  /** A look back at the previous month, during the first week of a month. */
+  lastMonth: null | {
+    label: string;
+    year: number;
+    month: number;
+    income: Money;
+    spent: Money;
+    planned: Money;
+    saved: Money;
+    savingsRatePercent: number;
+    healthLabel: string;
+    overCategories: string[];
+  };
 }
 
 export interface PeriodSummary {

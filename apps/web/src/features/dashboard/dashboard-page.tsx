@@ -16,6 +16,7 @@ import { api } from '@/lib/api';
 import { formatDate, formatMoney } from '@/lib/format';
 import type { CategoryRow, Dashboard, MonthSeriesRow } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { InsightsCard, LastMonthCard, UpcomingCard } from './dashboard-guidance';
 
 function greeting() {
   const h = Number(new Intl.DateTimeFormat('en-IN', { hour: 'numeric', hour12: false, timeZone: 'Asia/Kolkata' }).format(new Date()));
@@ -117,10 +118,20 @@ function GettingStarted() {
 function DashboardContent({ data }: { data: Dashboard }) {
   const s = data.snapshot;
   const hasBudget = s.budget.status === 'APPROVED';
+  // Tolerate an older API without these fields (e.g. mid-deploy).
+  const insights = data.insights ?? [];
+  const upcoming = data.upcoming ?? [];
   return (
     <div className="grid gap-5">
       <SetupPrompt snapshot={s} hasBudget={hasBudget} />
+      {data.lastMonth && <LastMonthCard review={data.lastMonth} currency={s.currency} />}
       <MonthSummary snapshot={s} hasBudget={hasBudget} />
+      {(insights.length > 0 || upcoming.length > 0) && (
+        <div className={cn('grid gap-5', insights.length > 0 && upcoming.length > 0 && 'lg:grid-cols-[1.25fr_1fr]')}>
+          <InsightsCard insights={insights} />
+          <UpcomingCard upcoming={upcoming} currency={s.currency} />
+        </div>
+      )}
       {/* Category list on the left; goals and the 6-month chart stack on the right so neither column leaves a gap. */}
       <div className="grid gap-5 lg:grid-cols-[1.25fr_1fr]">
         <CategorySpendCard snapshot={s} hasBudget={hasBudget} />
