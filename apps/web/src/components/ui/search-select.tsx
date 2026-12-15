@@ -101,7 +101,7 @@ export function SearchSelect({
           aria-invalid={ariaInvalid}
           className={cn(inputClass, 'items-center justify-between gap-2 text-left', className)}
         >
-          <span className={cn('truncate', !selected && 'text-slate-400')}>{selected ? (selected.display ?? selected.label) : placeholder}</span>
+          <span className={cn('truncate', !selected && 'text-muted-foreground')}>{selected ? (selected.display ?? selected.label) : placeholder}</span>
           <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         </button>
       </Popover.Trigger>

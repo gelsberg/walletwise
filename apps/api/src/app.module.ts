@@ -19,6 +19,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { BudgetModule } from './modules/budget/budget.module';
 import { CategoriesModule } from './modules/categories/categories.module';
 import { CommitmentsModule } from './modules/commitments/commitments.module';
+import { DemoModule } from './modules/demo/demo.module';
 import { FeedbackModule } from './modules/feedback/feedback.module';
 import { GeoModule } from './modules/geo/geo.module';
 import { HealthController } from './modules/health/health.controller';
@@ -34,7 +35,7 @@ import { UsersModule } from './modules/users/users.module';
 import { PrismaModule } from './prisma/prisma.module';
 
 /** Routes subject to the stricter brute-force limit. */
-const AUTH_LIMITED_HANDLERS = new Set(['login', 'register', 'forgotPassword', 'resetPassword', 'verifyEmail']);
+const AUTH_LIMITED_HANDLERS = new Set(['login', 'register', 'forgotPassword', 'resetPassword', 'verifyEmail', 'startDemo']);
 
 @Module({
   imports: [
@@ -80,6 +81,7 @@ const AUTH_LIMITED_HANDLERS = new Set(['login', 'register', 'forgotPassword', 'r
     SimulatorModule,
     AssistantModule,
     ReportsModule,
+    DemoModule,
     FeedbackModule,
   ],
   controllers: [HealthController],

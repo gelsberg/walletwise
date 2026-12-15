@@ -208,7 +208,7 @@ export function HealthBadge({ health, className }: { health: Pick<Health, 'statu
     <span className={cn('inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold', cls, className)}>
       <Icon className="size-3.5" aria-hidden />
       {health.label}
-      {health.score !== null && <span className="tabular opacity-70">· {health.score}</span>}
+      {health.score !== null && <span className="tabular font-medium">· {health.score}</span>}
     </span>
   );
 }

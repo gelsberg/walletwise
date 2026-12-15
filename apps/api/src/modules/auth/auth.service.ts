@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, UnauthorizedException } from '@nestjs/common';
 import { AuthTokenType } from '@prisma/client';
 import type { Response } from 'express';
 import { AuditService } from '../../audit/audit.service';
@@ -9,6 +9,7 @@ import { MailService } from '../../mail/mail.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService, SecurityEvent } from '../notifications/notifications.service';
 import { describeDevice } from '../notifications/spending-signals';
+import { DEMO_ACCOUNT_MESSAGE } from '../demo/demo-rules';
 import { PublicUser, toPublicUser } from '../users/user-view';
 import { ChangePasswordDto, LoginDto, RegisterDto, ResetPasswordDto } from './dto/auth.dto';
 import { PasswordService } from './password.service';
@@ -21,6 +22,8 @@ const TOKEN_TTL: Record<AuthTokenType, number> = {
 
 /** Failed sign-ins within 15 minutes before the account owner is told. */
 const FAILED_LOGIN_ALERT = 5;
+/** Failed sign-ins within 15 minutes after which the account refuses sign-in until the window passes. */
+const ACCOUNT_LOCK_AFTER = 10;
 
 export interface AuthResult {
   user: PublicUser;
@@ -70,6 +73,10 @@ export class AuthService {
       await this.passwords.verifyDummy(dto.password);
       throw new UnauthorizedException('Incorrect email or password');
     }
+    // Per-account limit on top of the per-IP rate limit, so guessing can't continue from many addresses.
+    if ((await this.recentFailedLogins(user.id)) >= ACCOUNT_LOCK_AFTER) {
+      throw new HttpException('Too many failed attempts on this account. Wait 15 minutes, or reset your password.', HttpStatus.TOO_MANY_REQUESTS);
+    }
     const valid = await this.passwords.verify(user.passwordHash, dto.password);
     if (!valid) {
       await this.audit.log('auth.login_failed', user.id);
@@ -100,7 +107,7 @@ export class AuthService {
   async forgotPassword(email: string): Promise<void> {
     const user = await this.prisma.user.findUnique({ where: { email } });
     // Always respond identically whether or not the account exists.
-    if (!user) return;
+    if (!user || user.demoExpiresAt) return;
     const token = await this.issueToken(user.id, 'PASSWORD_RESET');
     const link = `${this.config.get('WEB_APP_URL')}/reset-password?token=${encodeURIComponent(token)}`;
     await this.mail.send({
@@ -131,12 +138,14 @@ export class AuthService {
 
   async resendVerification(authUser: AuthUser): Promise<void> {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: authUser.id } });
+    if (user.demoExpiresAt) throw new BadRequestException(DEMO_ACCOUNT_MESSAGE);
     if (user.emailVerifiedAt) throw new BadRequestException('Your email is already verified');
     await this.sendVerificationEmail(user.id, user.email, user.name);
   }
 
   async changePassword(authUser: AuthUser, dto: ChangePasswordDto): Promise<void> {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: authUser.id } });
+    if (user.demoExpiresAt) throw new BadRequestException(DEMO_ACCOUNT_MESSAGE);
     if (!(await this.passwords.verify(user.passwordHash, dto.currentPassword))) {
       throw new BadRequestException('Current password is incorrect');
     }
@@ -177,10 +186,14 @@ export class AuthService {
     return seen.size > 0 && !seen.has(device);
   }
 
-  private async warnAboutFailedLogins(userId: string): Promise<void> {
-    const attempts = await this.prisma.auditLog.count({
+  private recentFailedLogins(userId: string): Promise<number> {
+    return this.prisma.auditLog.count({
       where: { userId, action: 'auth.login_failed', createdAt: { gte: new Date(Date.now() - 15 * 60_000) } },
     });
+  }
+
+  private async warnAboutFailedLogins(userId: string): Promise<void> {
+    const attempts = await this.recentFailedLogins(userId);
     if (attempts >= FAILED_LOGIN_ALERT) await this.notify(userId, { kind: 'failed_logins', attempts });
   }
 

@@ -9,6 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Alert } from '@/components/ui/misc';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { useAuth } from '@/features/auth/auth-context';
+import { DemoBanner } from '@/features/demo/demo';
 import { FeedbackDialog, SignInFeedbackPrompt } from '@/features/feedback/feedback-dialog';
 import { api, errorMessage } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -124,22 +125,24 @@ function UserMenu({ variant = 'avatar', onFeedback }: { variant?: 'avatar' | 'si
   const navigate = useNavigate();
   const initials = initialsOf(user?.name);
   const avatar = (
-    <span className={cn('flex shrink-0 items-center justify-center rounded-full bg-coral-soft font-bold text-coral-text', variant === 'sidebar' ? 'size-9 text-[12px] ring-2 ring-white/10' : 'size-10 text-[15px] ring-1 ring-coral/30')}>{initials}</span>
+    <span aria-hidden className={cn('flex shrink-0 items-center justify-center rounded-full bg-coral-soft font-bold text-coral-text', variant === 'sidebar' ? 'size-9 text-[12px] ring-2 ring-white/10' : 'size-10 text-[15px] ring-1 ring-coral/30')}>{initials}</span>
   );
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         {variant === 'sidebar' ? (
-          <button className="flex h-12 w-full items-center gap-2.5 rounded-xl px-2 text-left transition-colors hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50" aria-label="Account menu">
+          <button className="flex h-12 w-full items-center gap-2.5 rounded-xl px-2 text-left transition-colors hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50">
+            <span className="sr-only">Account menu: </span>
             {avatar}
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[13px] font-semibold leading-tight text-white">{user?.name}</span>
-              <span className="block truncate text-xs leading-tight text-sidebar-muted">{user?.email}</span>
+              <span className="block truncate text-xs leading-tight text-sidebar-muted">{user?.isDemo ? 'Sample account' : user?.email}</span>
             </span>
             <ChevronsUpDown className="size-3.5 shrink-0 text-sidebar-muted" aria-hidden />
           </button>
         ) : (
-          <button className="flex size-10 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="Account menu">
+          <button className="flex size-10 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <span className="sr-only">Account menu</span>
             {avatar}
           </button>
         )}
@@ -147,7 +150,7 @@ function UserMenu({ variant = 'avatar', onFeedback }: { variant?: 'avatar' | 'si
       <DropdownMenuContent align={variant === 'sidebar' ? 'start' : 'end'} side={variant === 'sidebar' ? 'top' : 'bottom'} className={variant === 'sidebar' ? 'w-[var(--radix-dropdown-menu-trigger-width)]' : undefined}>
         <DropdownMenuLabel>
           <span className="block truncate text-sm font-medium text-foreground">{user?.name}</span>
-          <span className="block truncate">{user?.email}</span>
+          <span className="block truncate">{user?.isDemo ? 'Sample account' : user?.email}</span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => navigate('/settings')}>
@@ -314,6 +317,7 @@ function ShellInner() {
           </div>
         </header>
         <main className="mx-auto w-full max-w-[1240px] px-4 pb-28 pt-4 sm:px-6 md:pb-14 lg:px-8 lg:pt-5">
+          <DemoBanner />
           <VerifyEmailBanner />
           <Outlet />
         </main>

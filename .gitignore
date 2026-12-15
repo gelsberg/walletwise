@@ -11,3 +11,5 @@ apps/api/uploads/
 apps/api/tmp/
 *.tsbuildinfo
 !.env.test
+test-results/
+playwright-report/

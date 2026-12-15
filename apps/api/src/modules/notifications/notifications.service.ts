@@ -404,8 +404,8 @@ export class NotificationsService {
     if ((pref.emailNotifications || opts.forceEmail) && this.mail.isConfigured) {
       const important = opts.forceEmail ? fresh : fresh.filter((i) => i.severity !== 'INFO');
       if (important.length) {
-        const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
-        if (user) {
+        const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { email: true, demoExpiresAt: true } });
+        if (user && !user.demoExpiresAt) {
           await this.mail.send({
             to: user.email,
             subject: important.length === 1 ? `Walletwise: ${important[0].title}` : `Walletwise: ${important.length} budget alerts`,

@@ -40,7 +40,10 @@ export default defineConfig({
         // Long-lived vendor chunks cache well across releases.
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined;
-          if (/recharts|d3-|victory-vendor/.test(id)) return 'vendor-charts';
+          // Recharts and the state libraries it brings along load only with the first chart.
+          if (/recharts|d3-|victory-vendor|redux|reselect|immer|es-toolkit|decimal\.js-light|eventemitter3/.test(id)) return 'vendor-charts';
+          // Phone-number rules are only needed on the profile forms.
+          if (/libphonenumber-js/.test(id)) return 'vendor-phone';
           if (/radix-ui|@radix-ui|@floating-ui/.test(id)) return 'vendor-ui';
           if (/react-hook-form|@hookform|zod/.test(id)) return 'vendor-forms';
           if (/@tanstack|react-router|react-dom|scheduler|\/react\//.test(id)) return 'vendor-react';

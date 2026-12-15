@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Progress, Skeleton } from '@/components/ui/misc';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api } from '@/lib/api';
 import { formatDate, formatMoney } from '@/lib/format';
 import type { Goal } from '@/lib/types';
@@ -23,13 +23,14 @@ export function GoalsPage() {
   return (
     <div>
       <PageHeader title="Savings goals" description="Track what you’re saving for. Contributions are recorded separately from expenses." actions={<Button onClick={() => setCreating(true)}><Plus /> New goal</Button>} />
-      <Tabs value={status} onValueChange={setStatus} className="mb-4">
-        <TabsList>
+      <Tabs value={status} onValueChange={setStatus}>
+        <TabsList aria-label="Goal status">
           <TabsTrigger value="ACTIVE">Active</TabsTrigger>
           <TabsTrigger value="COMPLETED">Completed</TabsTrigger>
           <TabsTrigger value="ARCHIVED">Archived</TabsTrigger>
         </TabsList>
-      </Tabs>
+      {/* The list is the panel for whichever tab is selected, so each tab points at real content. */}
+      <TabsContent value={status} className="mt-4">
       {list.isPending ? (
         <Skeleton className="h-64 rounded-xl" />
       ) : list.isError ? (
@@ -89,6 +90,8 @@ export function GoalsPage() {
           <p className="text-xs text-muted-foreground">Estimated finish dates assume you keep contributing at your planned or recent pace. They are projections, not guarantees.</p>
         </div>
       )}
+      </TabsContent>
+      </Tabs>
       <GoalFormDialog goal={null} open={creating} onOpenChange={setCreating} />
       <ContributionDialog goal={contributing} open={Boolean(contributing)} onOpenChange={(o) => !o && setContributing(null)} />
       <GoalRemovalDialog removal={removal} onClose={() => setRemoval(null)} />

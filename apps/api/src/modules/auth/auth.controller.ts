@@ -3,6 +3,7 @@ import type { Request, Response } from 'express';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public, SkipCsrf } from '../../common/decorators/public.decorator';
 import type { AuthUser } from '../../common/types';
+import { DemoService } from '../demo/demo.service';
 import { AuthService } from './auth.service';
 import {
   ChangePasswordDto,
@@ -15,7 +16,18 @@ import {
 
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  constructor(
+    private readonly auth: AuthService,
+    private readonly demo: DemoService,
+  ) {}
+
+  /** Starts a throwaway account filled with sample data (see DemoService). */
+  @Public()
+  @SkipCsrf()
+  @Post('demo')
+  startDemo(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    return this.demo.start(req.headers['user-agent'], res);
+  }
 
   @Public()
   @SkipCsrf()
@@ -36,6 +48,7 @@ export class AuthController {
   @HttpCode(200)
   async logout(@CurrentUser() user: AuthUser, @Res({ passthrough: true }) res: Response) {
     await this.auth.logout(user, res);
+    await this.demo.endIfDemo(user.id);
     return { success: true };
   }
 

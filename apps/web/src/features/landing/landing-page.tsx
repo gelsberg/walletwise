@@ -9,6 +9,7 @@ import { SLOGAN, Wordmark } from '@/components/brand';
 import { SiteFooter } from '@/components/site-footer';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { useAuth } from '@/features/auth/auth-context';
+import { useStartDemo } from '@/features/demo/demo';
 import { cn } from '@/lib/utils';
 
 /**
@@ -69,7 +70,8 @@ function SiteNav({ signedIn }: { signedIn: boolean }) {
   return (
     <header className="sticky top-0 z-40 border-b-2 border-dashed border-[var(--rule)] bg-[var(--paper)]/90 backdrop-blur-md">
       <div className="mx-auto flex h-20 max-w-[1240px] items-center gap-8 px-5 sm:px-8">
-        <Link to="/welcome" className="flex items-center gap-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--stamp)]" aria-label="Walletwise home">
+        <Link to="/welcome" className="flex items-center gap-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--stamp)]">
+          <span className="sr-only sm:hidden">Walletwise home</span>
           <StampLogo />
           <span className="hidden grid-cols-1 sm:grid">
             <Wordmark className="text-[28px]" />
@@ -109,6 +111,21 @@ function SiteNav({ signedIn }: { signedIn: boolean }) {
 }
 
 // ───────────────────────────── Hero ─────────────────────────────
+
+/** Look around a throwaway account full of sample data, no sign-up. */
+function DemoLink() {
+  const demo = useStartDemo();
+  return (
+    <button
+      type="button"
+      onClick={() => demo.mutate()}
+      disabled={demo.isPending}
+      className="basis-full text-left font-mono-type text-[13px] font-bold uppercase tracking-[0.14em] text-[var(--ink)] underline underline-offset-[6px] hover:text-[var(--stamp)] disabled:opacity-60"
+    >
+      {demo.isPending ? 'Setting up sample data…' : 'Or look around with sample data first'}
+    </button>
+  );
+}
 
 function Hero({ signedIn }: { signedIn: boolean }) {
   const stats = [
@@ -152,6 +169,7 @@ function Hero({ signedIn }: { signedIn: boolean }) {
             </>
           )}
           <span className="font-hand text-[22px] text-[var(--pen)]">free · set up in about a minute →</span>
+          {!signedIn && <DemoLink />}
         </div>
 
         <dl className="mt-14 grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -192,7 +210,7 @@ function PayslipReceipt() {
       </span>
       <div className="[filter:drop-shadow(0_18px_28px_rgba(43,20,38,0.18))]">
         <div className="receipt-edges receipt-paper px-8 pb-12 pt-12 font-mono-type sm:px-10">
-          <p className="font-type text-center text-[26px] tracking-[0.22em]" aria-label="Walletwise"><span aria-hidden>WALLETWI<span className="text-[var(--brand-green)]">$</span>E</span></p>
+          <p className="font-type text-center text-[26px] tracking-[0.22em]" role="img" aria-label="Walletwise"><span aria-hidden>WALLETWI<span className="text-[var(--brand-green)]">$</span>E</span></p>
           <p className="mt-1 text-center text-[12px] uppercase tracking-[0.3em] text-[var(--ink-soft)]">Payslip plan · December</p>
           <div className="my-5 border-t-2 border-dashed border-[var(--rule)]" />
 

@@ -272,6 +272,8 @@ model User {
   lastLoginAt           DateTime?
   /// Last time the "what would you like us to improve?" prompt was answered or dismissed.
   feedbackPromptedAt    DateTime?
+  /// Set only for "try with sample data" accounts: the account and everything in it is deleted at this time.
+  demoExpiresAt         DateTime?
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 
@@ -296,6 +298,8 @@ model User {
   idempotencyRecords      IdempotencyRecord[]
   netWorthItems           NetWorthItem[]
   netWorthSnapshots       NetWorthSnapshot[]
+
+  @@index([demoExpiresAt])
 }
 
 model Session {

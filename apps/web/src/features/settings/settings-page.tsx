@@ -16,7 +16,7 @@ import { Alert, Skeleton } from '@/components/ui/misc';
 import { SearchSelect } from '@/components/ui/search-select';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { useAuth } from '@/features/auth/auth-context';
+import { setSession, useAuth } from '@/features/auth/auth-context';
 import { ChoiceGroup } from '@/features/onboarding/onboarding-page';
 import { api, download, errorMessage } from '@/lib/api';
 import { currencyOptions } from '@/lib/currencies';
@@ -366,8 +366,12 @@ function SecuritySettings() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['sessions'] }),
   });
   const e = form.formState.errors;
+  const { user } = useAuth();
   return (
     <div className="grid gap-4">
+      {user?.isDemo ? (
+        <Alert tone="info" title="Sample accounts have no password">Create your own free account to set one. Signing out deletes this sample account.</Alert>
+      ) : (
       <Card>
         <CardHeader><CardTitle>Change password</CardTitle><CardDescription>Other devices will be signed out.</CardDescription></CardHeader>
         <form onSubmit={form.handleSubmit((v) => change.mutate(v))} noValidate>
@@ -379,6 +383,7 @@ function SecuritySettings() {
           <CardFooter className="justify-end"><Button type="submit" loading={change.isPending}>Update password</Button></CardFooter>
         </form>
       </Card>
+      )}
       <Card>
         <CardHeader><CardTitle>Active sessions</CardTitle><CardDescription>Devices currently signed in to your account.</CardDescription></CardHeader>
         <CardContent>
@@ -403,6 +408,7 @@ function SecuritySettings() {
 }
 
 function DataSettings() {
+  const { user } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [exporting, setExporting] = React.useState(false);
@@ -412,8 +418,7 @@ function DataSettings() {
   const remove = useMutation({
     mutationFn: () => api('/users/me', { method: 'DELETE', body: { password, confirmation } }),
     onSuccess: async () => {
-      queryClient.clear();
-      queryClient.setQueryData(['auth', 'me'], null);
+      setSession(queryClient, null);
       await invalidateFinance(queryClient);
       toast.success('Your account and data have been deleted');
       navigate('/login', { replace: true });
@@ -431,10 +436,14 @@ function DataSettings() {
           }}><Download /> Export data</Button>
         </CardFooter>
       </Card>
+      {user?.isDemo ? (
+        <Alert tone="info" title="This sample account deletes itself">Everything in it is erased when you sign out, or 24 hours after you started.</Alert>
+      ) : (
       <Card className="border-red-200">
         <CardHeader><CardTitle className="flex items-center gap-2 text-red-700"><ShieldAlert className="size-4" /> Delete account</CardTitle><CardDescription>Permanently deletes your account and all financial records. This cannot be undone.</CardDescription></CardHeader>
         <CardFooter><Button variant="destructive" onClick={() => setDeleteOpen(true)}><Trash2 /> Delete my account</Button></CardFooter>
       </Card>
+      )}
       <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <DialogContent size="sm">
           <DialogHeader>

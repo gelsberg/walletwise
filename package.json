@@ -2,7 +2,7 @@
   "name": "salarywise",
   "private": true,
   "version": "1.0.0",
-  "description": "Walletwise — Your salary deserves a strategy.",
+  "description": "Walletwise \u2014 Your salary deserves a strategy.",
   "workspaces": [
     "apps/api",
     "apps/web"
@@ -23,6 +23,11 @@
     "test:web": "npm run test -w apps/web",
     "lint": "npm run lint -w apps/api && npm run lint -w apps/web",
     "typecheck": "npm run typecheck -w apps/api && npm run typecheck -w apps/web",
-    "build": "npm run build -w apps/api && npm run build -w apps/web"
+    "build": "npm run build -w apps/api && npm run build -w apps/web",
+    "test:e2e:browser": "playwright test"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.0"
   }
 }

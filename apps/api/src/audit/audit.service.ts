@@ -11,6 +11,7 @@ export type AuditAction =
   | 'auth.password_reset'
   | 'auth.email_verified'
   | 'auth.password_changed'
+  | 'auth.demo_started'
   | 'user.updated'
   | 'user.data_exported'
   | 'user.deleted'

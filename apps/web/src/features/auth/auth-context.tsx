@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as React from 'react';
 import { api, ApiError, setCsrfToken } from '@/lib/api';
 import { setDisplayCurrency } from '@/lib/format';
@@ -13,6 +13,16 @@ interface AuthContextValue {
 }
 
 const AuthContext = React.createContext<AuthContextValue | null>(null);
+
+/**
+ * Switches the signed-in session: drops every other user's cached data, then updates the existing
+ * ['auth', 'me'] query in place. (Clearing the whole cache first would detach the provider's
+ * observer, so the app kept showing the previous state and bounced a fresh sign-in to /login.)
+ */
+export function setSession(queryClient: QueryClient, result: AuthResult | null) {
+  queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'auth' });
+  queryClient.setQueryData(['auth', 'me'], result);
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
@@ -54,16 +64,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signIn: (result) => {
         setCsrfToken(result.csrfToken);
         setDisplayCurrency(result.user.preferences.currency);
-        queryClient.clear();
-        queryClient.setQueryData(['auth', 'me'], result);
+        setSession(queryClient, result);
       },
       signOut: async () => {
         try {
           await api('/auth/logout', { method: 'POST' });
         } finally {
           setCsrfToken('');
-          queryClient.clear();
-          queryClient.setQueryData(['auth', 'me'], null);
+          setSession(queryClient, null);
         }
       },
       refresh: () => queryClient.invalidateQueries({ queryKey: ['auth', 'me'] }),

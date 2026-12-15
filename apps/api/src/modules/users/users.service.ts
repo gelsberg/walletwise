@@ -93,7 +93,8 @@ export class UsersService {
   /** Permanently deletes the account and all financial records (cascade). */
   async deleteAccount(authUser: AuthUser, password: string, res: Response): Promise<void> {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: authUser.id } });
-    if (!(await this.passwords.verify(user.passwordHash, password))) {
+    // A sample account has no password; deleting it needs nothing more than being signed in to it.
+    if (!user.demoExpiresAt && !(await this.passwords.verify(user.passwordHash, password))) {
       throw new BadRequestException('Password is incorrect');
     }
     await this.audit.log('user.deleted', null, { type: 'User', id: user.id });

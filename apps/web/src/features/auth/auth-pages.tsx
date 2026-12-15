@@ -17,6 +17,7 @@ import type { AuthResult } from '@/lib/types';
 import { passwordRule } from '@/lib/validation';
 import { useAuth } from './auth-context';
 import { AuthIllustration } from './auth-illustration';
+import { TryDemoButton } from '@/features/demo/demo';
 import { askForFeedbackAfterSignIn } from '@/features/feedback/feedback-dialog';
 
 function AuthLayout({ title, subtitle, children, footer }: { title: string; subtitle?: string; children: React.ReactNode; footer?: React.ReactNode }) {
@@ -101,6 +102,7 @@ export function LoginPage() {
         <Button type="submit" size="lg" className="mt-1 w-full" loading={mutation.isPending}>
           Sign in
         </Button>
+        <TryDemoButton className="mt-1" />
       </form>
     </AuthLayout>
   );
@@ -140,6 +142,7 @@ export function RegisterPage() {
         <Button type="submit" size="lg" className="mt-1 w-full" loading={mutation.isPending}>
           Create account
         </Button>
+        <TryDemoButton className="mt-1" />
       </form>
     </AuthLayout>
   );

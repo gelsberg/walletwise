@@ -45,12 +45,11 @@ export function CommandMenu({ onFeedback }: { onFeedback: () => void }) {
         type="button"
         onClick={() => setOpen(true)}
         className="hidden h-10 w-full items-center gap-2.5 rounded-full border border-input bg-card px-4 text-left text-[13.5px] text-muted-foreground shadow-card transition-colors hover:border-slate-300 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex"
-        aria-label="Search or jump to"
         aria-keyshortcuts={isMac ? 'Meta+K' : 'Control+K'}
       >
         <Search className="size-4 shrink-0" aria-hidden />
         <span className="flex-1 truncate">Search expenses, pages and actions…</span>
-        <kbd className="hidden rounded-md border bg-muted px-1.5 py-0.5 font-sans text-[11px] font-medium text-muted-foreground md:inline">{isMac ? '⌘' : 'Ctrl'} K</kbd>
+        <kbd aria-hidden className="hidden rounded-md border bg-muted px-1.5 py-0.5 font-sans text-[11px] font-medium text-muted-foreground md:inline">{isMac ? '⌘' : 'Ctrl'} K</kbd>
       </button>
       {/* Phone: an icon button */}
       <button

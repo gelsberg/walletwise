@@ -8,6 +8,9 @@ export interface User {
   name: string;
   emailVerified: boolean;
   onboardingCompleted: boolean;
+  /** A "try with sample data" account, deleted at demoExpiresAt (or on sign-out). */
+  isDemo?: boolean;
+  demoExpiresAt?: string | null;
   createdAt: string;
   preferences: { currency: string; locale: string; timezone: string; yearBasis: 'CALENDAR' | 'INDIAN_FY' };
 }

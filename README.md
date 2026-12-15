@@ -64,15 +64,17 @@ Without SMTP settings, verification and password-reset emails are printed to the
 | API unit tests | `npm run test:api` |
 | API integration tests (uses `salarywise_test`) | `npm run test:api:e2e` |
 | Web tests | `npm run test:web` |
+| Browser tests (production build, test database, your installed Chrome) | `npm run build && npm run test:e2e:browser` |
 | Typecheck everything | `npm run typecheck` |
 | Production builds | `npm run build` |
 | Full stack in Docker | `docker compose --env-file .env.production up -d --build` |
 
 ## Tests
 
-- **API unit (33)** — budget engine (incl. required cases ₹33k/₹15k and ₹20k/₹22k), allocation validator, simulator, CSV safety.
-- **API integration (36)** — real Postgres: auth, CSRF/origin checks, password reset, account deletion, onboarding, budget draft → approve → revision history, planned vs actual, savings/investments separation, unspent ≠ savings, cross-user isolation (404s everywhere), duplicate CSV imports, month isolation, simulator immutability, reports, AI tool authorization and privacy controls.
-- **Web (24)** — formatting, validation, login/register, expense form, dashboard states, budget allocation row behaviour.
+- **API unit (79)**: budget engine (incl. required cases ₹33k/₹15k and ₹20k/₹22k), allocation validator, goal sync, dashboard insights, net worth, unusual spending, simulator, CSV safety.
+- **API integration (88)**: real Postgres: auth, CSRF/origin checks, per-account sign-in lock, password reset, account deletion, onboarding, budget draft → approve → revision history, planned vs actual, savings/investments separation, cross-user isolation (404s everywhere), idempotency, duplicate CSV imports, net worth, security notices, sample-data accounts, reports, AI tool authorization and privacy controls.
+- **Web (60)**: formatting, validation, sign-in state, login/register, onboarding, expense form, dashboard states and customisation, budget allocation row behaviour.
+- **Browser (8, Playwright)**: sign-up → budget → expense; sample-data account; security notice; WCAG 2.2 AA scan (axe) of 16 pages in light and dark mode plus the main dialogs; slow-4G load budget; phone layout and navigation.
 
 ## Documentation
 
@@ -81,6 +83,8 @@ Without SMTP settings, verification and password-reset emails are printed to the
 - [docs/BUDGET_ENGINE.md](docs/BUDGET_ENGINE.md) — how allocations are calculated
 - [docs/DESIGN.md](docs/DESIGN.md) — design system and chart rules
 - [docs/SECURITY.md](docs/SECURITY.md) — security controls, privacy, backups
+- [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md) — OWASP Top 10 review and dependency advisories
+- [docs/ROADMAP.md](docs/ROADMAP.md) — product plan and what each phase delivered
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — production deployment
 
 ## Disclaimer

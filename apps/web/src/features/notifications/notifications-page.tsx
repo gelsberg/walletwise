@@ -60,7 +60,7 @@ export function NotificationsPage() {
                     <p className="mt-0.5 text-sm text-muted-foreground">{n.body}</p>
                     <p className="mt-1 text-xs text-muted-foreground">{formatRelative(n.createdAt)}</p>
                   </button>
-                  {!n.readAt && <span className="mt-2 size-2 shrink-0 rounded-full bg-primary" aria-label="Unread" />}
+                  {!n.readAt && <span className="mt-2 size-2 shrink-0 rounded-full bg-primary" role="img" aria-label="Unread" />}
                   <Button variant="ghost" size="icon-sm" aria-label="Delete notification" onClick={() => remove.mutate(n.id)}><Trash2 /></Button>
                 </li>
               );

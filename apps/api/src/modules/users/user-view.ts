@@ -6,6 +6,9 @@ export interface PublicUser {
   name: string;
   emailVerified: boolean;
   onboardingCompleted: boolean;
+  /** A "try with sample data" account, deleted at demoExpiresAt. */
+  isDemo: boolean;
+  demoExpiresAt: Date | null;
   createdAt: Date;
   preferences: {
     currency: string;
@@ -22,6 +25,8 @@ export function toPublicUser(user: User & { preference?: UserPreference | null }
     name: user.name,
     emailVerified: Boolean(user.emailVerifiedAt),
     onboardingCompleted: Boolean(user.onboardingCompletedAt),
+    isDemo: Boolean(user.demoExpiresAt),
+    demoExpiresAt: user.demoExpiresAt,
     createdAt: user.createdAt,
     preferences: {
       currency: user.preference?.currency ?? 'INR',

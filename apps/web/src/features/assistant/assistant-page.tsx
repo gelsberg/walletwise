@@ -158,11 +158,11 @@ export function AssistantPage() {
           <div className="flex items-center gap-1.5">
             {status.data.mode === 'basic' ? <Badge variant="warning">Basic mode</Badge> : <Badge variant="good">AI</Badge>}
             <Button asChild variant="ghost" size="icon-sm" aria-label="AI privacy settings"><Link to="/settings?tab=privacy"><Settings2 /></Link></Button>
-            <Button asChild variant="outline" size="sm" aria-label="Chat history">
-              <Link to="/assistant/history"><History /><span className="hidden sm:inline">History</span></Link>
+            <Button asChild variant="outline" size="sm">
+              <Link to="/assistant/history"><History aria-hidden /><span className="sr-only sm:not-sr-only">History</span></Link>
             </Button>
-            <Button size="sm" aria-label="New chat" onClick={newChat} disabled={messages.length === 0 && !routeId}>
-              <Plus /><span className="hidden sm:inline">New chat</span>
+            <Button size="sm" onClick={newChat} disabled={messages.length === 0 && !routeId}>
+              <Plus aria-hidden /><span className="sr-only sm:not-sr-only">New chat</span>
             </Button>
           </div>
         </div>
