@@ -7,7 +7,8 @@ services:
     runtime: node
     plan: free
     region: singapore # same AWS region as the Neon database (ap-southeast-1)
-    autoDeploy: true
+    # Deploys are started by the CI workflow's deploy job (Render deploy hook) after all checks pass on main.
+    autoDeploy: false
     buildCommand: >-
       npm ci --include=dev --no-audit --no-fund &&
       npm run build -w apps/web &&
