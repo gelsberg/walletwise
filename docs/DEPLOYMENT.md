@@ -72,6 +72,7 @@ Then: register a user → verify email → onboarding → generate & approve a b
 
 1. **Database:** create a free project at [neon.tech](https://neon.tech) and copy its connection string (the direct one, not `-pooler`). It looks like `postgresql://user:pass@ep-xxx.region.aws.neon.tech/neondb?sslmode=require`.
 2. **Render:** at [render.com](https://render.com), sign in with GitHub, then choose **New → Blueprint** and pick this repository. Paste the Neon string as `DATABASE_URL`. You can leave `OPENAI_API_KEY` blank.
-3. Render builds and deploys the app to `https://<service>.onrender.com`. `WEB_APP_URL` defaults to Render's `RENDER_EXTERNAL_URL`, and migrations run on every start. Each push to `main` redeploys.
+3. Render builds and deploys the app to `https://<service>.onrender.com`. `WEB_APP_URL` defaults to Render's `RENDER_EXTERNAL_URL`, and migrations run on every start.
+4. **Deploys:** pushes to `main` deploy through CI, not Render's own auto-deploy (which is off in `render.yaml`). In Render → service → Settings → Deploy, copy the **Deploy Hook** URL and save it as the GitHub Actions secret `RENDER_DEPLOY_HOOK_URL` (repo → Settings → Secrets and variables → Actions). The CI `deploy` job calls it once every check has passed on `main`. Without the secret, the job only logs a warning.
 
 Free-plan notes: the service sleeps after 15 minutes idle, so the first request after that takes about 50 seconds. Without SMTP settings, emails go to the Render log. Email verification is not required to sign in.
