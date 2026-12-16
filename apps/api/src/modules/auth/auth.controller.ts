@@ -1,10 +1,12 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Logger, Param, ParseUUIDPipe, Post, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public, SkipCsrf } from '../../common/decorators/public.decorator';
 import type { AuthUser } from '../../common/types';
 import { DemoService } from '../demo/demo.service';
+import { AppConfig } from '../../config/app-config.service';
 import { AuthService } from './auth.service';
+import { GoogleOAuthService, GoogleSignInError } from './google-oauth.service';
 import {
   ChangePasswordDto,
   ForgotPasswordDto,
@@ -16,10 +18,44 @@ import {
 
 @Controller('auth')
 export class AuthController {
+  private readonly logger = new Logger(AuthController.name);
+
   constructor(
     private readonly auth: AuthService,
     private readonly demo: DemoService,
+    private readonly google: GoogleOAuthService,
+    private readonly config: AppConfig,
   ) {}
+
+  /** Which sign-in options the sign-in and register pages should offer. */
+  @Public()
+  @Get('providers')
+  providers() {
+    return { google: this.google.enabled };
+  }
+
+  /** "Continue with Google": a full-page navigation here redirects to Google's account chooser. */
+  @Public()
+  @Get('google')
+  googleStart(@Res() res: Response) {
+    res.redirect(302, this.google.begin(res));
+  }
+
+  /** Google sends the browser back here; it always ends with a redirect into the web app. */
+  @Public()
+  @Get('google/callback')
+  async googleCallback(@Req() req: Request, @Res() res: Response) {
+    const web = this.config.get('WEB_APP_URL');
+    try {
+      const profile = await this.google.complete(req, res);
+      const { onboardingCompleted } = await this.auth.signInWithGoogle(profile, req.headers['user-agent'], res);
+      res.redirect(302, `${web}${onboardingCompleted ? '/' : '/onboarding'}`);
+    } catch (error) {
+      const reason = error instanceof GoogleSignInError ? error.reason : 'failed';
+      if (reason === 'failed') this.logger.warn(`Google sign-in failed: ${(error as Error).message}`);
+      res.redirect(302, `${web}/login?oauth=${reason}`);
+    }
+  }
 
   /** Starts a throwaway account filled with sample data (see DemoService). */
   @Public()

@@ -32,3 +32,7 @@ services:
         value: lax
       - key: OPENAI_API_KEY
         sync: false # optional; leave blank for basic mode
+      - key: GOOGLE_CLIENT_ID
+        sync: false # optional; Google sign-in shows only when both are set
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false

@@ -17,6 +17,7 @@ import type { AuthResult } from '@/lib/types';
 import { passwordRule } from '@/lib/validation';
 import { useAuth } from './auth-context';
 import { AuthIllustration } from './auth-illustration';
+import { GoogleSignIn, GoogleSignInError } from './google-sign-in';
 import { TryDemoButton } from '@/features/demo/demo';
 import { askForFeedbackAfterSignIn } from '@/features/feedback/feedback-dialog';
 
@@ -73,6 +74,7 @@ const loginSchema = z.object({
 export function LoginPage() {
   const { signIn } = useAuth();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const form = useForm<z.infer<typeof loginSchema>>({ resolver: zodResolver(loginSchema), defaultValues: { email: '', password: '' } });
   const mutation = useMutation({
     mutationFn: (v: z.infer<typeof loginSchema>) => api<AuthResult>('/auth/login', { method: 'POST', body: v }),
@@ -87,7 +89,7 @@ export function LoginPage() {
   return (
     <AuthLayout title="Welcome back" subtitle="Sign in to see your plan for this month." footer={<>New to Walletwise? <Link to="/register" className="font-medium text-foreground underline decoration-slate-300 underline-offset-4 hover:decoration-foreground">Create an account</Link></>}>
       <form className="grid gap-4" onSubmit={form.handleSubmit((v) => mutation.mutate(v))} noValidate>
-        {mutation.isError && <Alert tone="critical">{errorMessage(mutation.error)}</Alert>}
+        {mutation.isError ? <Alert tone="critical">{errorMessage(mutation.error)}</Alert> : <GoogleSignInError reason={params.get('oauth')} />}
         <Field label="Email" htmlFor="email" error={e.email?.message}>
           <Input id="email" type="email" autoComplete="email" aria-invalid={!!e.email} {...form.register('email')} />
         </Field>
@@ -102,6 +104,7 @@ export function LoginPage() {
         <Button type="submit" size="lg" className="mt-1 w-full" loading={mutation.isPending}>
           Sign in
         </Button>
+        <GoogleSignIn />
         <TryDemoButton className="mt-1" />
       </form>
     </AuthLayout>
@@ -142,6 +145,7 @@ export function RegisterPage() {
         <Button type="submit" size="lg" className="mt-1 w-full" loading={mutation.isPending}>
           Create account
         </Button>
+        <GoogleSignIn />
         <TryDemoButton className="mt-1" />
       </form>
     </AuthLayout>

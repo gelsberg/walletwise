@@ -16,9 +16,11 @@ class UpdateMeDto {
 }
 
 class DeleteAccountDto {
+  /** Required when the account has a password; Google-only accounts confirm by having signed in recently. */
+  @IsOptional()
   @IsString()
-  @MinLength(1)
-  password: string;
+  @MaxLength(256)
+  password?: string;
 
   @Equals('DELETE', { message: 'Type DELETE to confirm' })
   confirmation: string;
@@ -49,7 +51,7 @@ export class UsersController {
   @Delete('me')
   @HttpCode(200)
   async delete(@CurrentUser() user: AuthUser, @Body() dto: DeleteAccountDto, @Res({ passthrough: true }) res: Response) {
-    await this.users.deleteAccount(user, dto.password, res);
+    await this.users.deleteAccount(user, dto.password ?? '', res);
     return { success: true };
   }
 }

@@ -9,6 +9,9 @@ export interface PublicUser {
   /** A "try with sample data" account, deleted at demoExpiresAt. */
   isDemo: boolean;
   demoExpiresAt: Date | null;
+  /** False for accounts that have only signed in with Google (no password set yet). */
+  hasPassword: boolean;
+  googleLinked: boolean;
   createdAt: Date;
   preferences: {
     currency: string;
@@ -27,6 +30,8 @@ export function toPublicUser(user: User & { preference?: UserPreference | null }
     onboardingCompleted: Boolean(user.onboardingCompletedAt),
     isDemo: Boolean(user.demoExpiresAt),
     demoExpiresAt: user.demoExpiresAt,
+    hasPassword: Boolean(user.passwordHash),
+    googleLinked: Boolean(user.googleId),
     createdAt: user.createdAt,
     preferences: {
       currency: user.preference?.currency ?? 'INR',

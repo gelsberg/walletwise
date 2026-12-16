@@ -11,6 +11,9 @@ export interface User {
   /** A "try with sample data" account, deleted at demoExpiresAt (or on sign-out). */
   isDemo?: boolean;
   demoExpiresAt?: string | null;
+  /** False for accounts that have only signed in with Google. */
+  hasPassword?: boolean;
+  googleLinked?: boolean;
   createdAt: string;
   preferences: { currency: string; locale: string; timezone: string; yearBasis: 'CALENDAR' | 'INDIAN_FY' };
 }

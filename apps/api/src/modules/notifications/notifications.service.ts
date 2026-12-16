@@ -15,7 +15,8 @@ export type SecurityEvent =
   | { kind: 'password_changed' }
   | { kind: 'password_reset' }
   | { kind: 'failed_logins'; attempts: number }
-  | { kind: 'data_exported' };
+  | { kind: 'data_exported' }
+  | { kind: 'google_linked' };
 
 interface NewNotification {
   type: NotificationType;
@@ -226,6 +227,15 @@ export class NotificationsService {
                 link: '/settings?tab=security',
                 dedupeKey: `security:password-reset:${now.getTime()}`,
               }
+            : event.kind === 'google_linked'
+              ? {
+                  type: 'SECURITY',
+                  severity: 'WARNING',
+                  title: 'Google sign-in added to your account',
+                  body: `Your account was signed in with Google for the first time on ${when}, and you can now use “Continue with Google”. ${notSure}`,
+                  link: '/settings?tab=security',
+                  dedupeKey: `security:google-linked:${now.getTime()}`,
+                }
             : event.kind === 'failed_logins'
               ? {
                   type: 'SECURITY',
