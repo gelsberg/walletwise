@@ -8,6 +8,9 @@ import { SessionService } from '../auth/session.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { toPublicUser } from './user-view';
 
+/** How recently a Google-only account must have signed in to delete itself. */
+const RECENT_SIGN_IN_MS = 15 * 60 * 1000;
+
 @Injectable()
 export class UsersService {
   constructor(
@@ -94,8 +97,14 @@ export class UsersService {
   async deleteAccount(authUser: AuthUser, password: string, res: Response): Promise<void> {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: authUser.id } });
     // A sample account has no password; deleting it needs nothing more than being signed in to it.
-    if (!user.demoExpiresAt && !(await this.passwords.verify(user.passwordHash, password))) {
-      throw new BadRequestException('Password is incorrect');
+    if (user.passwordHash && !user.demoExpiresAt) {
+      if (!password || !(await this.passwords.verify(user.passwordHash, password))) throw new BadRequestException('Password is incorrect');
+    } else if (!user.demoExpiresAt) {
+      // Google-only accounts have no password to re-enter, so they prove it's them with a fresh sign-in.
+      const session = await this.prisma.session.findUnique({ where: { id: authUser.sessionId }, select: { createdAt: true } });
+      if (!session || session.createdAt.getTime() < Date.now() - RECENT_SIGN_IN_MS) {
+        throw new BadRequestException('For your security, sign out and sign in with Google again, then delete your account within 15 minutes.');
+      }
     }
     await this.audit.log('user.deleted', null, { type: 'User', id: user.id });
     await this.prisma.user.delete({ where: { id: user.id } });

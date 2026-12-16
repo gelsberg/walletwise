@@ -35,7 +35,7 @@ import { UsersModule } from './modules/users/users.module';
 import { PrismaModule } from './prisma/prisma.module';
 
 /** Routes subject to the stricter brute-force limit. */
-const AUTH_LIMITED_HANDLERS = new Set(['login', 'register', 'forgotPassword', 'resetPassword', 'verifyEmail', 'startDemo']);
+const AUTH_LIMITED_HANDLERS = new Set(['login', 'register', 'forgotPassword', 'resetPassword', 'verifyEmail', 'startDemo', 'googleStart', 'googleCallback']);
 
 @Module({
   imports: [

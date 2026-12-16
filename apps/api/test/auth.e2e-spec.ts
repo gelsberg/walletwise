@@ -29,7 +29,7 @@ describe('Authentication (e2e)', () => {
     expect(res.body.user).toMatchObject({ email, name: 'Priya Sharma', emailVerified: false, onboardingCompleted: false });
     expect(res.body.user.passwordHash).toBeUndefined();
     const user = await prisma.user.findUniqueOrThrow({ where: { email } });
-    expect(user.passwordHash.startsWith('$argon2id$')).toBe(true);
+    expect(user.passwordHash?.startsWith('$argon2id$')).toBe(true);
   });
 
   it('rejects duplicate emails, weak passwords and invalid input', async () => {

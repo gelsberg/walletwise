@@ -371,6 +371,8 @@ function SecuritySettings() {
     <div className="grid gap-4">
       {user?.isDemo ? (
         <Alert tone="info" title="Sample accounts have no password">Create your own free account to set one. Signing out deletes this sample account.</Alert>
+      ) : user?.hasPassword === false ? (
+        <SetPasswordByEmail email={user.email} />
       ) : (
       <Card>
         <CardHeader><CardTitle>Change password</CardTitle><CardDescription>Other devices will be signed out.</CardDescription></CardHeader>
@@ -407,6 +409,26 @@ function SecuritySettings() {
   );
 }
 
+/** Google-only accounts add a password through the same emailed link as "Forgot password?". */
+function SetPasswordByEmail({ email }: { email: string }) {
+  const send = useMutation({
+    mutationFn: () => api<{ message: string }>('/auth/forgot-password', { method: 'POST', body: { email } }),
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  return (
+    <Card>
+      <CardHeader><CardTitle>Password</CardTitle><CardDescription>You sign in with Google. Add a password to also sign in with your email.</CardDescription></CardHeader>
+      <CardFooter>
+        {send.isSuccess ? (
+          <p className="text-sm text-muted-foreground">We’ve emailed a link to {email}. It expires in 1 hour.</p>
+        ) : (
+          <Button variant="outline" loading={send.isPending} onClick={() => send.mutate()}>Email me a link to set a password</Button>
+        )}
+      </CardFooter>
+    </Card>
+  );
+}
+
 function DataSettings() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -415,8 +437,9 @@ function DataSettings() {
   const [deleteOpen, setDeleteOpen] = React.useState(false);
   const [password, setPassword] = React.useState('');
   const [confirmation, setConfirmation] = React.useState('');
+  const needsPassword = user?.hasPassword !== false;
   const remove = useMutation({
-    mutationFn: () => api('/users/me', { method: 'DELETE', body: { password, confirmation } }),
+    mutationFn: () => api('/users/me', { method: 'DELETE', body: needsPassword ? { password, confirmation } : { confirmation } }),
     onSuccess: async () => {
       setSession(queryClient, null);
       await invalidateFinance(queryClient);
@@ -452,12 +475,16 @@ function DataSettings() {
           </DialogHeader>
           <div className="grid gap-4">
             <Alert tone="critical">Consider exporting your data first.</Alert>
-            <Field label="Password" htmlFor="del-pw"><Input id="del-pw" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+            {needsPassword ? (
+              <Field label="Password" htmlFor="del-pw"><Input id="del-pw" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+            ) : (
+              <p className="text-sm text-muted-foreground">You sign in with Google, so no password is needed. If you signed in more than 15 minutes ago, sign out and back in first.</p>
+            )}
             <Field label='Type "DELETE" to confirm' htmlFor="del-confirm"><Input id="del-confirm" value={confirmation} onChange={(e) => setConfirmation(e.target.value)} /></Field>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDeleteOpen(false)}>Cancel</Button>
-            <Button variant="destructive" disabled={!password || confirmation !== 'DELETE'} loading={remove.isPending} onClick={() => remove.mutate()}>Delete forever</Button>
+            <Button variant="destructive" disabled={(needsPassword && !password) || confirmation !== 'DELETE'} loading={remove.isPending} onClick={() => remove.mutate()}>Delete forever</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

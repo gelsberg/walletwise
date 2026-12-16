@@ -22,6 +22,11 @@ export interface AppEnv {
   RATE_LIMIT_TTL_SECONDS: number;
   RATE_LIMIT_MAX: number;
   AUTH_RATE_LIMIT_MAX: number;
+  /** Google sign-in is on only when both the client id and secret are set. */
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  /** Where Google sends the browser back to; must be listed exactly in the Google Cloud console. */
+  GOOGLE_REDIRECT_URI: string;
 }
 
 function bool(v: unknown, fallback: boolean): boolean {
@@ -47,13 +52,18 @@ export function validateEnv(raw: Record<string, unknown>): AppEnv {
   if (!['lax', 'strict', 'none'].includes(sameSite)) errors.push('COOKIE_SAMESITE must be lax, strict or none');
   const cookieSecure = bool(raw.COOKIE_SECURE, nodeEnv === 'production');
   if (sameSite === 'none' && !cookieSecure) errors.push('COOKIE_SAMESITE=none requires COOKIE_SECURE=true');
+  const googleId = String(raw.GOOGLE_CLIENT_ID ?? '').trim();
+  const googleSecret = String(raw.GOOGLE_CLIENT_SECRET ?? '').trim();
+  if (Boolean(googleId) !== Boolean(googleSecret)) errors.push('Set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or neither');
   if (errors.length) throw new Error(`Invalid environment configuration:\n - ${errors.join('\n - ')}`);
+
+  // Render sets RENDER_EXTERNAL_URL (https://<service>.onrender.com) automatically.
+  const webAppUrl = String(raw.WEB_APP_URL || raw.RENDER_EXTERNAL_URL || 'http://localhost:5173').replace(/\/$/, '');
 
   return {
     NODE_ENV: nodeEnv,
     PORT: int(raw.PORT, 4000),
-    // Render sets RENDER_EXTERNAL_URL (https://<service>.onrender.com) automatically.
-    WEB_APP_URL: String(raw.WEB_APP_URL || raw.RENDER_EXTERNAL_URL || 'http://localhost:5173').replace(/\/$/, ''),
+    WEB_APP_URL: webAppUrl,
     CORS_ORIGINS: String(raw.CORS_ORIGINS || '')
       .split(',')
       .map((s) => s.trim().replace(/\/$/, ''))
@@ -76,5 +86,9 @@ export function validateEnv(raw: Record<string, unknown>): AppEnv {
     RATE_LIMIT_TTL_SECONDS: int(raw.RATE_LIMIT_TTL_SECONDS, 60),
     RATE_LIMIT_MAX: int(raw.RATE_LIMIT_MAX, 120),
     AUTH_RATE_LIMIT_MAX: int(raw.AUTH_RATE_LIMIT_MAX, 10),
+    GOOGLE_CLIENT_ID: googleId || undefined,
+    GOOGLE_CLIENT_SECRET: googleSecret || undefined,
+    // The API is reached through the web origin under /api in every supported layout (Vite proxy, nginx, Render).
+    GOOGLE_REDIRECT_URI: String(raw.GOOGLE_REDIRECT_URI || `${webAppUrl}/api/auth/google/callback`).trim(),
   };
 }

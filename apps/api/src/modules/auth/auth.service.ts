@@ -12,6 +12,7 @@ import { describeDevice } from '../notifications/spending-signals';
 import { DEMO_ACCOUNT_MESSAGE } from '../demo/demo-rules';
 import { PublicUser, toPublicUser } from '../users/user-view';
 import { ChangePasswordDto, LoginDto, RegisterDto, ResetPasswordDto } from './dto/auth.dto';
+import { GoogleProfile, GoogleSignInError } from './google-oauth.service';
 import { PasswordService } from './password.service';
 import { SessionService } from './session.service';
 
@@ -24,6 +25,8 @@ const TOKEN_TTL: Record<AuthTokenType, number> = {
 const FAILED_LOGIN_ALERT = 5;
 /** Failed sign-ins within 15 minutes after which the account refuses sign-in until the window passes. */
 const ACCOUNT_LOCK_AFTER = 10;
+
+const GOOGLE_ONLY_MESSAGE = 'This account signs in with Google. Use “Continue with Google”, or reset your password to add one.';
 
 export interface AuthResult {
   user: PublicUser;
@@ -77,16 +80,82 @@ export class AuthService {
     if ((await this.recentFailedLogins(user.id)) >= ACCOUNT_LOCK_AFTER) {
       throw new HttpException('Too many failed attempts on this account. Wait 15 minutes, or reset your password.', HttpStatus.TOO_MANY_REQUESTS);
     }
+    if (!user.passwordHash) {
+      await this.passwords.verifyDummy(dto.password);
+      throw new UnauthorizedException(user.demoExpiresAt ? 'Incorrect email or password' : GOOGLE_ONLY_MESSAGE);
+    }
     const valid = await this.passwords.verify(user.passwordHash, dto.password);
     if (!valid) {
       await this.audit.log('auth.login_failed', user.id);
       await this.warnAboutFailedLogins(user.id);
       throw new UnauthorizedException('Incorrect email or password');
     }
-    await this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+    return this.completeLogin(user.id, userAgent, res);
+  }
+
+  /**
+   * Signs in with a verified Google profile. Matches the Google account first, then an existing
+   * account with the same (Google-verified) email, which is linked; otherwise creates an account.
+   * Returns whether onboarding is still to do, which decides where the browser lands.
+   */
+  async signInWithGoogle(profile: GoogleProfile, userAgent: string | undefined, res: Response): Promise<{ onboardingCompleted: boolean }> {
+    const byGoogle = await this.prisma.user.findUnique({ where: { googleId: profile.sub } });
+    if (byGoogle) {
+      if (byGoogle.demoExpiresAt) throw new GoogleSignInError('failed', 'Google id on a sample account');
+      await this.completeLogin(byGoogle.id, userAgent, res, 'google');
+      return { onboardingCompleted: Boolean(byGoogle.onboardingCompletedAt) };
+    }
+
+    const byEmail = await this.prisma.user.findUnique({ where: { email: profile.email } });
+    if (byEmail) {
+      if (byEmail.demoExpiresAt) throw new GoogleSignInError('failed', 'Email belongs to a sample account');
+      if (byEmail.googleId) throw new GoogleSignInError('failed', 'Account already linked to a different Google account');
+      const unverified = !byEmail.emailVerifiedAt;
+      await this.prisma.$transaction(async (tx) => {
+        await tx.user.update({
+          where: { id: byEmail.id },
+          data: {
+            googleId: profile.sub,
+            emailVerifiedAt: byEmail.emailVerifiedAt ?? new Date(),
+            // Nobody had proved they own this email. Whoever set that password may not be the real
+            // owner, so it stops working and their sessions end (the owner can set a new one by email).
+            ...(unverified ? { passwordHash: null } : {}),
+          },
+        });
+        if (unverified) await tx.session.deleteMany({ where: { userId: byEmail.id } });
+        await this.audit.log('auth.google_linked', byEmail.id, undefined, { clearedUnverifiedPassword: unverified }, tx);
+      });
+      await this.notify(byEmail.id, { kind: 'google_linked' });
+      await this.completeLogin(byEmail.id, userAgent, res, 'google');
+      return { onboardingCompleted: Boolean(byEmail.onboardingCompletedAt) };
+    }
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      const user = await tx.user.create({
+        data: {
+          email: profile.email,
+          name: profile.name,
+          googleId: profile.sub,
+          passwordHash: null,
+          emailVerifiedAt: new Date(),
+          lastLoginAt: new Date(),
+          profile: { create: {} },
+          preference: { create: {} },
+        },
+      });
+      await this.audit.log('auth.register', user.id, undefined, { device: describeDevice(userAgent), method: 'google' }, tx);
+      return user;
+    });
+    await this.sessions.create(created.id, userAgent, res);
+    return { onboardingCompleted: false };
+  }
+
+  /** The shared tail of every successful sign-in: last-login time, new-device notice, audit and session. */
+  private async completeLogin(userId: string, userAgent: string | undefined, res: Response, method?: 'google'): Promise<AuthResult> {
+    const user = await this.prisma.user.update({ where: { id: userId }, data: { lastLoginAt: new Date() }, include: { preference: true } });
     const device = describeDevice(userAgent);
     if (await this.isNewDevice(user.id, device)) await this.notify(user.id, { kind: 'new_device', userAgent });
-    await this.audit.log('auth.login', user.id, undefined, { device });
+    await this.audit.log('auth.login', user.id, undefined, method ? { device, method } : { device });
     const { csrfToken } = await this.sessions.create(user.id, userAgent, res);
     return { user: toPublicUser(user), csrfToken };
   }
@@ -146,6 +215,9 @@ export class AuthService {
   async changePassword(authUser: AuthUser, dto: ChangePasswordDto): Promise<void> {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: authUser.id } });
     if (user.demoExpiresAt) throw new BadRequestException(DEMO_ACCOUNT_MESSAGE);
+    if (!user.passwordHash) {
+      throw new BadRequestException('Your account signs in with Google and has no password yet. Use “Forgot password?” on the sign-in page to set one.');
+    }
     if (!(await this.passwords.verify(user.passwordHash, dto.currentPassword))) {
       throw new BadRequestException('Current password is incorrect');
     }

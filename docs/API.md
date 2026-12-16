@@ -31,6 +31,11 @@ Base URL: `/api` through the web app's proxy (dev: Vite, prod: nginx), or the AP
 | POST | `/auth/resend-verification` | |
 | POST | `/auth/change-password` | `{ currentPassword, newPassword }` — signs out other sessions |
 | GET | `/auth/sessions` · DELETE `/auth/sessions/:id` | Session management |
+| GET | `/auth/providers` | `{ google: boolean }` — whether "Continue with Google" is set up |
+| GET | `/auth/google` | Browser navigation only: sets a short-lived signed `sw_oauth` cookie and redirects to Google (`404` when Google isn't configured) |
+| GET | `/auth/google/callback` | Google's redirect target. On success sets `sw_session` and redirects to `/` (or `/onboarding`); on failure to `/login?oauth=cancelled\|expired\|unverified\|failed` |
+
+`user` includes `hasPassword` (false for Google-only accounts) and `googleLinked`. Google-only accounts delete themselves with `{ confirmation: "DELETE" }` (no password) within 15 minutes of signing in.
 
 ## Users, profile, preferences, onboarding
 | Method | Path | Notes |

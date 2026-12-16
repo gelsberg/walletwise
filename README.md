@@ -52,6 +52,8 @@ npm run dev:web                              # Web  → http://localhost:5173 (p
 
 Without SMTP settings, verification and password-reset emails are printed to the API log. Without `OPENAI_API_KEY`, Walletwise AI runs in basic mode (labelled in the UI) — answers still come from your real records.
 
+**Google sign-in (optional):** set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `apps/api/.env` and add `http://localhost:5173/api/auth/google/callback` as an authorized redirect URI on the OAuth client. Without them the "Continue with Google" button is hidden. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
 ## Commands
 
 | Task | Command |

@@ -6,6 +6,7 @@ export type AuditAction =
   | 'auth.register'
   | 'auth.login'
   | 'auth.login_failed'
+  | 'auth.google_linked'
   | 'auth.logout'
   | 'auth.password_reset_requested'
   | 'auth.password_reset'

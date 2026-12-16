@@ -28,6 +28,8 @@ Serving the SPA and API from **one origin** (nginx proxies `/api`) keeps the ses
 | `COOKIE_DOMAIN`, `CORS_ORIGINS` | | Only for split-domain hosting |
 | `SMTP_*` | | Without SMTP in production, emails are not sent (a warning is logged; links are never logged) |
 | `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_BASE_URL` | | Without a key, Walletwise AI runs in labelled basic mode |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | | Turns on "Continue with Google" (both or neither). In Google Cloud console → APIs & Services → Credentials, create an OAuth client of type **Web application** and add `${WEB_APP_URL}/api/auth/google/callback` to **Authorized redirect URIs** |
+| `GOOGLE_REDIRECT_URI` | | Only if the callback isn't at `${WEB_APP_URL}/api/auth/google/callback` (e.g. split-domain hosting) |
 | `RATE_LIMIT_*`, `AUTH_RATE_LIMIT_MAX` | | Tunable throttling |
 | `RUN_MIGRATIONS` | | `true` (default) runs `prisma migrate deploy` at container start; set `false` to run it as a release step |
 
